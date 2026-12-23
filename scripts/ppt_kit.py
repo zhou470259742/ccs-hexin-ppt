@@ -923,3 +923,198 @@ def style_cell(cell, text, font_size=11.0, bold=False, color=C_BODY,
     r.font.bold = bold
     r.font.color.rgb = color
     set_cell_border(cell)
+
+
+# ---------------------------------------------------------------------------
+# Supersampled Micro-Visuals & Precision Text-Measurement Helpers
+# ---------------------------------------------------------------------------
+def _find_yahei_font_path(bold=True):
+    """Locate Microsoft YaHei TTC/TTF across standard macOS user/system font dirs."""
+    candidates = (
+        ["Microsoft_YaHei_Bold.ttc", "Microsoft YaHei Bold.ttf", "msyhbd.ttc", "msyhbd.ttf"]
+        if bold
+        else ["Microsoft_YaHei.ttc", "Microsoft YaHei.ttf", "msyh.ttc", "msyh.ttf"]
+    )
+    roots = [
+        Path.home() / "Library" / "Fonts",
+        Path("/Library/Fonts"),
+        Path("/System/Library/Fonts"),
+    ]
+    for root in roots:
+        for name in candidates:
+            p = root / name
+            if p.exists():
+                return str(p)
+    return None
+
+
+def _rgb_tuple(color):
+    """Convert RGBColor or (r, g, b) tuple to a plain (r, g, b) tuple."""
+    return (int(color[0]), int(color[1]), int(color[2]))
+
+
+def measure_text_width(text, font_size=12.0, bold=False):
+    """
+    Estimate rendered text width (inches) using Microsoft YaHei metrics when available.
+    Helps prevent unintended LibreOffice wraps / mid-word breaks and center [dot + text] pills.
+    """
+    from PIL import ImageFont
+
+    font_path = _find_yahei_font_path(bold=bold)
+    if font_path:
+        scale = 10
+        font = ImageFont.truetype(font_path, max(12, int(round(font_size * scale))))
+        bb = font.getbbox(str(text))
+        return (bb[2] - bb[0]) / (72.0 * scale)
+    # Conservative fallback: CJK ~ 1.0 em, ASCII ~ 0.56 em
+    em = font_size / 72.0
+    return sum(em if ord(ch) > 127 else em * 0.56 for ch in str(text))
+
+
+def generate_corner_ribbon(out_path, text, bg_rgb, fg_rgb, card_w_in, card_h_in,
+                           corner_radius_ratio=0.12, ribbon_in=0.48, dpi=360):
+    """
+    Generate a high-DPI transparent RGBA 45-degree top-right diagonal corner ribbon PNG,
+    clipped cleanly to the parent rounded rectangle corner (never displaces centered icon/title).
+    Returns out_path.
+    """
+    from PIL import ImageChops, ImageDraw, ImageFont
+
+    bg = _rgb_tuple(bg_rgb)
+    fg = _rgb_tuple(fg_rgb)
+    rw_px = int(round(ribbon_in * dpi))
+    rh_px = rw_px
+    min_side_px = int(round(min(card_w_in, card_h_in) * dpi))
+    rad_px = max(4, int(round(min_side_px * corner_radius_ratio)))
+
+    band_im = Image.new("RGBA", (rw_px, rh_px), (0, 0, 0, 0))
+    d = ImageDraw.Draw(band_im)
+    outer_leg = int(round(rw_px * 0.96))
+    inner_leg = int(round(rw_px * 0.34))
+    d.polygon(
+        [
+            (rw_px - outer_leg, 0),
+            (rw_px - inner_leg, 0),
+            (rw_px, inner_leg),
+            (rw_px, outer_leg),
+        ],
+        fill=(bg[0], bg[1], bg[2], 255),
+    )
+
+    font_path = _find_yahei_font_path(bold=True)
+    fs_px = int(round((33 if len(text) <= 3 else 27) * (dpi / 360.0)))
+    font = ImageFont.truetype(font_path, fs_px) if font_path else ImageFont.load_default()
+
+    txt_canvas = Image.new("RGBA", (rw_px * 2, rh_px * 2), (0, 0, 0, 0))
+    td = ImageDraw.Draw(txt_canvas)
+    bbox = td.textbbox((0, 0), text, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    cx_t, cy_t = rw_px, rh_px
+    td.text(
+        (cx_t - tw / 2.0 - bbox[0], cy_t - th / 2.0 - bbox[1]),
+        text, font=font, fill=(fg[0], fg[1], fg[2], 255),
+    )
+    rot = txt_canvas.rotate(-45, resample=Image.BICUBIC, expand=False)
+
+    mid_leg = (outer_leg + inner_leg) / 2.0
+    paste_x = int(round((rw_px - mid_leg / 2.0) - cx_t))
+    paste_y = int(round((mid_leg / 2.0) - cy_t))
+    band_im.alpha_composite(rot, (paste_x, paste_y))
+
+    mask = Image.new("L", (rw_px, rh_px), 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle([-rw_px, 0, rw_px - 1, rh_px * 2], radius=rad_px, fill=255)
+    r_ch, g_ch, b_ch, a_ch = band_im.split()
+    clipped = Image.merge("RGBA", (r_ch, g_ch, b_ch, ImageChops.multiply(a_ch, mask)))
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    clipped.save(out_path, "PNG")
+    return out_path
+
+
+def generate_micro_badge(out_path, text, bg_rgb, fg_rgb, w_in=0.35, h_in=0.145,
+                         dpi=720, rim_px=8, rim_rgb=(255, 255, 255)):
+    """
+    Generate a 4x-supersampled transparent RGBA micro pill badge with a crisp outer halo rim,
+    ideal for floating straddling labels on tag-pill borders (e.g., '智能体', 'AI＋').
+    Avoids < 9pt native PPTX text warnings while staying razor-sharp at print/PDF DPI.
+    Returns out_path.
+    """
+    from PIL import ImageDraw, ImageFont
+
+    bg = _rgb_tuple(bg_rgb)
+    fg = _rgb_tuple(fg_rgb)
+    rim = _rgb_tuple(rim_rgb)
+    pw = int(round(w_in * dpi))
+    ph = int(round(h_in * dpi))
+    im = Image.new("RGBA", (pw + 2 * rim_px, ph + 2 * rim_px), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    if rim_px > 0:
+        d.rounded_rectangle(
+            [0, 0, pw + 2 * rim_px - 1, ph + 2 * rim_px - 1],
+            radius=(ph + 2 * rim_px) // 2,
+            fill=(rim[0], rim[1], rim[2], 255),
+        )
+    d.rounded_rectangle(
+        [rim_px, rim_px, rim_px + pw - 1, rim_px + ph - 1],
+        radius=ph // 2,
+        fill=(bg[0], bg[1], bg[2], 255),
+    )
+
+    font_path = _find_yahei_font_path(bold=True)
+    fs_px = max(8, int(round(ph * 0.62)))
+    font = ImageFont.truetype(font_path, fs_px) if font_path else ImageFont.load_default()
+    bb = d.textbbox((0, 0), text, font=font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    tx = rim_px + (pw - tw) / 2.0 - bb[0]
+    ty = rim_px + (ph - th) / 2.0 - bb[1]
+    d.text((tx, ty), text, font=font, fill=(fg[0], fg[1], fg[2], 255))
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    im.save(out_path, "PNG")
+    return out_path
+
+
+def add_tag_pill(slide, left, top, width, height, text, bg_color=C_WHITE, text_color=C_DARK,
+                 border_color=C_BLUE_BD, line_pt=0.85, font_size=9.5, bold=True,
+                 corner_radius=0.28, dot_color=None, dot_size=0.052, dot_gap=0.044,
+                 corner_badge=None):
+    """
+    Draw a rounded tag pill whose [dot + gap + text] group is mathematically centered inside.
+    corner_badge: optional (img_path, w_in, h_in) floating on the top-right border (from generate_micro_badge).
+    """
+    pill = add_rect(
+        slide, left, top, width, height,
+        fill_color=bg_color, line_color=border_color, line_pt=line_pt,
+        rounded=True, corner_radius=corner_radius,
+    )
+    if dot_color is not None:
+        tw_in = measure_text_width(text, font_size=font_size, bold=bold)
+        group_w = dot_size + dot_gap + tw_in
+        gx = left + max(0.05, (width - group_w) / 2.0)
+        add_rect(
+            slide, gx, top + (height - dot_size) / 2.0, dot_size, dot_size,
+            fill_color=dot_color, line_color=None, rounded=True, corner_radius=0.5,
+        )
+        add_textbox(
+            slide, gx + dot_size + dot_gap, top,
+            max(0.10, width - (gx - left + dot_size + dot_gap) - 0.015), height, text,
+            font_size=font_size, bold=bold, color=text_color,
+            align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.0,
+        )
+    else:
+        add_textbox(
+            slide, left + 0.04, top, max(0.10, width - 0.08), height, text,
+            font_size=font_size, bold=bold, color=text_color,
+            align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.0,
+        )
+    if corner_badge is not None:
+        b_path, bw_in, bh_in = corner_badge
+        slide.shapes.add_picture(
+            b_path,
+            Inches(left + width - bw_in - 0.04),
+            Inches(top - bh_in * 0.56),
+            width=Inches(bw_in),
+            height=Inches(bh_in),
+        )
+    return pill
