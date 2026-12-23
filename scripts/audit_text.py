@@ -413,6 +413,518 @@ def check_typography(prs):
     return lead_issues, micro_issues, body_small_issues
 
 
+def _try_load_measure():
+    """Import measure_text_width from sibling ppt_kit if available."""
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    try:
+        from ppt_kit import measure_text_width
+        return measure_text_width
+    except Exception:
+        return None
+
+
+def _estimate_wrapped_lines(text, box_w_in, font_size_pt, bold, measure_fn):
+    """Estimate wrapped display lines for a single paragraph (conservative greedy char wrap)."""
+    if not text:
+        return []
+    if box_w_in <= 0.15:
+        return [text]
+    lines = []
+    cur = ""
+    cur_w = 0.0
+    usable_w = box_w_in * 0.98
+    for ch in text:
+        cw = measure_fn(ch, font_size_pt, bold) if measure_fn else (
+            (font_size_pt / 72.0) if ord(ch) > 127 else (font_size_pt / 72.0) * 0.56
+        )
+        if cur and cur_w + cw > usable_w:
+            lines.append(cur)
+            cur = ch
+            cur_w = cw
+        else:
+            cur += ch
+            cur_w += cw
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def check_layout_and_structure(prs):
+    """
+    Lightweight pre-render geometry & structure diagnostics:
+      - [TEXT_OVERFLOW_EST]: estimated wrapped height exceeds text box height (> 1.18x)
+      - [CJK_ORPHAN_WRAP]: wrapped tail line leaves only 1-2 CJK chars alone
+      - [DECK_TABLE_OVERUSE]: >= 3 slides contain large tables (>= 4 rows x >= 3 cols)
+    """
+    measure_fn = _try_load_measure()
+    overflows = []
+    orphans = []
+    row_drifts = []
+    table_slides = []
+
+    for s_idx, slide in enumerate(prs.slides, 1):
+        has_big_table = False
+        for sh in slide.shapes:
+            if sh.has_table:
+                if len(sh.table.rows) >= 4 and len(sh.table.columns) >= 3:
+                    has_big_table = True
+                continue
+            if not sh.has_text_frame:
+                continue
+            top_in = sh.top.inches if sh.top is not None else 0.0
+            if top_in >= 7.05:
+                continue
+            box_w = sh.width.inches if sh.width is not None else 0.0
+            box_h = sh.height.inches if sh.height is not None else 0.0
+            if box_w < 0.7 or box_h < 0.20:
+                continue
+            tf = sh.text_frame
+            ml = (tf.margin_left.inches if tf.margin_left is not None else 0.0)
+            mr = (tf.margin_right.inches if tf.margin_right is not None else 0.0)
+            mt = (tf.margin_top.inches if tf.margin_top is not None else 0.0)
+            mb = (tf.margin_bottom.inches if tf.margin_bottom is not None else 0.0)
+            eff_w = max(0.2, box_w - ml - mr)
+            eff_h = max(0.15, box_h - mt - mb)
+            total_est_h = 0.0
+            checked_orphan_for_shape = False
+            for p in tf.paragraphs:
+                p_txt = p.text.strip()
+                if not p_txt:
+                    continue
+                sizes = [r.font.size.pt for r in p.runs if r.font.size and r.text.strip()]
+                bolds = [bool(r.font.bold) for r in p.runs if r.text.strip()]
+                fs = max(sizes) if sizes else 12.0
+                bld = any(bolds)
+                ls = p.line_spacing if isinstance(p.line_spacing, (int, float)) else 1.22
+                wrapped = _estimate_wrapped_lines(p_txt, eff_w, fs, bld, measure_fn)
+                line_h_in = (fs * ls * 1.12) / 72.0  # cross-platform CJK YaHei line-height headroom
+                total_est_h += len(wrapped) * line_h_in
+                if (
+                    not checked_orphan_for_shape
+                    and len(wrapped) >= 2
+                    and fs >= 10.5
+                    and len(p_txt) >= 12
+                ):
+                    tail = re.sub(r"[。；，、！？：,.!?;:）)】」”\"'\s]+$", "", wrapped[-1])
+                    if 1 <= len(tail) <= 2 and re.search(r"[\u4e00-\u9fff]", tail):
+                        orphans.append((s_idx, tail, p_txt))
+                        checked_orphan_for_shape = True
+            if total_est_h > eff_h * 1.04 and len(tf.text.strip()) >= 14:
+                preview = tf.text.strip().replace("\n", " / ")
+                overflows.append((s_idx, total_est_h, eff_h, preview))
+        # Check horizontal pair centering drift (short left badge/pill vs adjacent multi-line description)
+        tb_items = []
+        for sh in slide.shapes:
+            if sh.has_table or not sh.has_text_frame:
+                continue
+            txt = sh.text_frame.text.strip()
+            if not txt or (sh.top.inches if sh.top is not None else 0.0) >= 7.05:
+                continue
+            tb_items.append((sh.left.inches, sh.top.inches, sh.width.inches, sh.height.inches, txt.replace("\n", " ")))
+        for lx, ly, lw, lh, lt in tb_items:
+            if lw <= 2.2 and lh <= 0.48 and len(lt) <= 12:
+                lmid = ly + lh / 2.0
+                for rx, ry, rw, rh, rt in tb_items:
+                    if rx > lx + lw - 0.05 and (rx - (lx + lw)) < 0.45 and rw >= 2.5 and rh >= 0.45:
+                        if abs(ry - ly) < 0.25:
+                            rmid = ry + rh / 2.0
+                            if abs(rmid - lmid) > 0.055:
+                                row_drifts.append((s_idx, lmid - rmid, lt[:16], rt[:28]))
+        if has_big_table:
+            table_slides.append(s_idx)
+
+    return overflows, orphans, table_slides, row_drifts
+
+
+HTML_ENTITY_RX = re.compile(r"&(?:nbsp|mdash|ndash|rarr|larr|uarr|darr|amp|lt|gt|quot|apos|hellip|middot|#\d+|#x[0-9a-fA-F]+);")
+RAW_SUB_SUP_RX = re.compile(r"[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]")
+SCENARIO_RX = re.compile(r"(?:示例数据|模拟数据|预估数据|示意数据|（示例）|\(示例\))")
+CJK_ASCII_COMMA_RX = re.compile(r"[\u4e00-\u9fff],[\u4e00-\u9fff]")
+
+
+def _shape_solid_rgb(shape):
+    """Return (r, g, b) if shape has an explicit solid RGB fill (not transparent/inherited/picture)."""
+    try:
+        fill = shape.fill
+        if fill.type != 1:  # MSO_FILL.SOLID == 1
+            return None
+        clr = fill.fore_color
+        if clr is None or clr.rgb is None:
+            return None
+        rgb = clr.rgb
+        return (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+    except Exception:
+        return None
+
+
+def _run_rgb(run):
+    try:
+        clr = run.font.color
+        if clr is None or clr.rgb is None:
+            return None
+        rgb = clr.rgb
+        return (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+    except Exception:
+        return None
+
+
+def _rel_luminance(rgb):
+    def _ch(v):
+        x = v / 255.0
+        return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+    return 0.2126 * _ch(rgb[0]) + 0.7152 * _ch(rgb[1]) + 0.0722 * _ch(rgb[2])
+
+
+def _contrast_ratio(c1, c2):
+    l1, l2 = _rel_luminance(c1), _rel_luminance(c2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _is_light_neutral(rgb):
+    r, g, b = rgb
+    return min(r, g, b) >= 232 and (max(r, g, b) - min(r, g, b)) <= 16
+
+
+def _slide_bg_rgb(slide):
+    try:
+        if slide.background.fill.type == 1 and slide.background.fill.fore_color.rgb is not None:
+            rgb = slide.background.fill.fore_color.rgb
+            return (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+    except Exception:
+        pass
+    return (255, 255, 255)
+
+
+def _estimate_text_bbox(shape, measure_fn):
+    """Return tight estimated rendered text bbox (tx0, ty0, tx1, ty1) in inches, or None."""
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+
+    if not shape.has_text_frame:
+        return None
+    tf = shape.text_frame
+    full_txt = tf.text.strip()
+    if not full_txt:
+        return None
+    x0 = shape.left.inches if shape.left is not None else 0.0
+    y0 = shape.top.inches if shape.top is not None else 0.0
+    w = shape.width.inches if shape.width is not None else 0.0
+    h = shape.height.inches if shape.height is not None else 0.0
+    ml = tf.margin_left.inches if tf.margin_left is not None else 0.0
+    mr = tf.margin_right.inches if tf.margin_right is not None else 0.0
+    mt = tf.margin_top.inches if tf.margin_top is not None else 0.0
+    mb = tf.margin_bottom.inches if tf.margin_bottom is not None else 0.0
+    eff_w = max(0.15, w - ml - mr)
+    eff_h = max(0.12, h - mt - mb)
+
+    max_line_w = 0.0
+    total_h = 0.0
+    first_align = None
+    for p in tf.paragraphs:
+        pt = p.text.strip()
+        if not pt:
+            continue
+        if first_align is None:
+            first_align = p.alignment
+        sizes = [r.font.size.pt for r in p.runs if r.font.size and r.text.strip()]
+        bolds = [bool(r.font.bold) for r in p.runs if r.text.strip()]
+        fs = max(sizes) if sizes else 12.0
+        bld = any(bolds)
+        ls = p.line_spacing if isinstance(p.line_spacing, (int, float)) else 1.15
+        wrapped = _estimate_wrapped_lines(pt, eff_w, fs, bld, measure_fn)
+        for wl in wrapped:
+            lw = measure_fn(wl, fs, bld) if measure_fn else sum(
+                (fs / 72.0) if ord(c) > 127 else (fs / 72.0) * 0.56 for c in wl
+            )
+            if lw > max_line_w:
+                max_line_w = lw
+        total_h += len(wrapped) * (fs * ls) / 72.0
+
+    tw = min(eff_w, max_line_w)
+    th = min(eff_h, total_h)
+    if first_align == PP_ALIGN.CENTER:
+        tx0 = x0 + ml + (eff_w - tw) / 2.0
+    elif first_align == PP_ALIGN.RIGHT:
+        tx0 = x0 + ml + (eff_w - tw)
+    else:
+        tx0 = x0 + ml
+
+    va = tf.vertical_anchor
+    if va == MSO_ANCHOR.MIDDLE:
+        ty0 = y0 + mt + max(0.0, (eff_h - th) / 2.0)
+    elif va == MSO_ANCHOR.BOTTOM:
+        ty0 = y0 + mt + max(0.0, eff_h - th)
+    else:
+        ty0 = y0 + mt
+    return (tx0, ty0, tx0 + tw, ty0 + th)
+
+
+def check_char_hygiene(prs):
+    """
+    Character & markup hygiene checks across visible shapes/tables (excluding footer y >= 7.05"):
+      - [HTML_ENTITY_LEAK] (hard error): literal HTML named/numeric entities rendered on screen
+      - [BOLD_HALFWIDTH_PLUS]: bold run containing ASCII '+' (renders as '✦' in LibreOffice)
+      - [RAW_UNICODE_SUBSCRIPT]: bare Unicode sub/superscripts prone to missing glyphs in tables/hosts
+      - [PUNCT_MIX]: mixed half-width/full-width parentheses or ASCII comma between CJK chars
+      - [SCENARIO_DATA_NOTE]: reminder when '示例/模拟/预估' appears without explicit source/note
+    """
+    html_leaks = []
+    bold_plus = []
+    raw_subs = []
+    punct_mix = []
+    scenario_hits = []
+
+    def _scan_tf(s_idx, tf, is_table=False):
+        for p in tf.paragraphs:
+            pt = p.text.strip()
+            if not pt:
+                continue
+            for m in HTML_ENTITY_RX.finditer(pt):
+                html_leaks.append((s_idx, m.group(0), pt))
+            if RAW_SUB_SUP_RX.search(pt):
+                raw_subs.append((s_idx, "table" if is_table else "text", pt))
+            if CJK_ASCII_COMMA_RX.search(pt) or (
+                ("（" in pt and ")" in pt) or ("(" in pt and "）" in pt)
+            ):
+                punct_mix.append((s_idx, pt))
+            if SCENARIO_RX.search(pt):
+                scenario_hits.append((s_idx, pt))
+            for r in p.runs:
+                if r.font.bold and "+" in r.text:
+                    bold_plus.append((s_idx, r.text.strip(), pt))
+
+    for s_idx, slide in enumerate(prs.slides, 1):
+        for sh in slide.shapes:
+            top_in = sh.top.inches if sh.top is not None else 0.0
+            if top_in >= 7.05:
+                continue
+            if sh.has_text_frame:
+                _scan_tf(s_idx, sh.text_frame, is_table=False)
+            if sh.has_table:
+                for row in sh.table.rows:
+                    for cell in row.cells:
+                        _scan_tf(s_idx, cell.text_frame, is_table=True)
+
+    return html_leaks, bold_plus, raw_subs, punct_mix, scenario_hits
+
+
+def compute_typography_summary(prs):
+    """Return per-slide (slide_idx, p50_pt, pct_below_12, char_count) & smallest 3 content slides."""
+    rows = []
+    for s_idx, slide in enumerate(prs.slides, 1):
+        weighted = []
+        below_12 = 0
+        total = 0
+        for sh in slide.shapes:
+            top_in = sh.top.inches if sh.top is not None else 0.0
+            if top_in >= 7.05 or top_in <= 0.65:
+                continue
+            if sh.has_text_frame:
+                for p in sh.text_frame.paragraphs:
+                    for r in p.runs:
+                        rt = re.sub(r"\s+", "", r.text)
+                        if not rt or r.font.size is None:
+                            continue
+                        sz = r.font.size.pt
+                        n = len(rt)
+                        weighted.extend([sz] * n)
+                        total += n
+                        if sz < 12.0:
+                            below_12 += n
+            if sh.has_table:
+                for row in sh.table.rows:
+                    for cell in row.cells:
+                        for p in cell.text_frame.paragraphs:
+                            for r in p.runs:
+                                rt = re.sub(r"\s+", "", r.text)
+                                if not rt or r.font.size is None:
+                                    continue
+                                sz = r.font.size.pt
+                                n = len(rt)
+                                weighted.extend([sz] * n)
+                                total += n
+                                if sz < 12.0:
+                                    below_12 += n
+        if total < 30:  # skip covers/TOC/ending
+            continue
+        weighted.sort()
+        p50 = weighted[len(weighted) // 2]
+        pct = 100.0 * below_12 / total
+        rows.append((s_idx, p50, pct, total))
+    smallest = sorted(rows, key=lambda x: (x[1], -x[2]))[:3]
+    return rows, smallest
+
+
+def check_geometry_and_contrast(prs):
+    """
+    Geometry, contrast & visual-craft checks inspired by ppt-master visual-review / svg_quality:
+      - [CONTRAST_LOW]: WCAG contrast ratio < 4.5 (body) / < 3.0 (large >= 18pt or bold >= 14pt)
+      - [TEXT_OVERLAP]: two distinct visible text boxes' rendered areas collide
+      - [RULE_CROSSES_TEXT]: thin horizontal/vertical rule slices through text interior
+      - [DANGLING_ACCENT_BAR]: vertical left accent bar hangs noticeably past adjacent copy
+      - [TOP_HEAVY_BOX]: large filled text-only card leaves ~half its bottom height empty
+      - [NEAR_AXIS_SLANTED_LINE]: connector/line accidentally skewed 0.5°..8° off axis
+    """
+    import math
+    measure_fn = _try_load_measure()
+    contrast_warns = []
+    overlaps = []
+    rule_hits = []
+    dangling_bars = []
+    top_heavy = []
+    slanted_lines = []
+
+    for s_idx, slide in enumerate(prs.slides, 1):
+        bg_default = _slide_bg_rgb(slide)
+        filled_rects = []  # (z, x0, y0, x1, y1, rgb, w, h, shape)
+        text_boxes = []    # (z, tx0, ty0, tx1, ty1, sx0, sy0, sx1, sy1, txt, shape)
+        rules = []         # (z, x0, y0, x1, y1, orient)
+        has_media_or_table = []  # (x0, y0, x1, y1)
+
+        shapes = list(slide.shapes)
+        for z, sh in enumerate(shapes):
+            if sh.left is None or sh.top is None or sh.width is None or sh.height is None:
+                continue
+            x0, y0 = sh.left.inches, sh.top.inches
+            w, h = sh.width.inches, sh.height.inches
+            x1, y1 = x0 + w, y0 + h
+            if y0 >= 7.05:
+                continue
+
+            # Track pictures / tables / charts for top-heavy exemption
+            if sh.has_table or sh.has_chart or sh.shape_type in (13, 16):  # PICTURE / MEDIA
+                has_media_or_table.append((x0, y0, x1, y1))
+
+            # Connector / straight line angle check
+            if sh.shape_type == 9 and max(w, h) >= 0.45:
+                deg = math.degrees(math.atan2(h, max(w, 1e-6)))
+                if 0.6 <= deg <= 8.0 or 82.0 <= deg <= 89.4:
+                    slanted_lines.append((s_idx, deg, x0, y0, w, h))
+                if h <= 0.035 and w >= 0.6:
+                    rules.append((z, x0, y0, x1, y1, "h"))
+                elif w <= 0.035 and h >= 0.4:
+                    rules.append((z, x0, y0, x1, y1, "v"))
+                continue
+
+            rgb = _shape_solid_rgb(sh)
+            if rgb is not None and w > 0.01 and h > 0.01:
+                filled_rects.append((z, x0, y0, x1, y1, rgb, w, h, sh))
+                if h <= 0.035 and w >= 0.6 and not _is_light_neutral(rgb):
+                    rules.append((z, x0, y0, x1, y1, "h"))
+                elif w <= 0.035 and h >= 0.4 and not _is_light_neutral(rgb):
+                    rules.append((z, x0, y0, x1, y1, "v"))
+
+            if sh.has_text_frame and sh.text_frame.text.strip():
+                tb = _estimate_text_bbox(sh, measure_fn)
+                if tb is not None:
+                    text_boxes.append((z, tb[0], tb[1], tb[2], tb[3], x0, y0, x1, y1, sh.text_frame.text.strip(), sh))
+
+        # 1) Contrast check against topmost filled shape strictly behind text center
+        for z_t, tx0, ty0, tx1, ty1, sx0, sy0, sx1, sy1, txt, sh in text_boxes:
+            cx, cy = (tx0 + tx1) / 2.0, (ty0 + ty1) / 2.0
+            bg_rgb = bg_default
+            for z_r, rx0, ry0, rx1, ry1, rgb, rw, rh, rsh in filled_rects:
+                if z_r <= z_t and rx0 <= cx <= rx1 and ry0 <= cy <= ry1:
+                    bg_rgb = rgb
+            # If the shape itself has a solid fill, use its own fill as background
+            own_rgb = _shape_solid_rgb(sh)
+            if own_rgb is not None:
+                bg_rgb = own_rgb
+            # Skip white-on-red header tab zone (y < 0.62 and x < 1.80) which comes from master layout
+            if sy0 < 0.62 and sx0 < 1.80 and bg_rgb == (255, 255, 255):
+                continue
+            for p in sh.text_frame.paragraphs:
+                for r in p.runs:
+                    rt = r.text.strip()
+                    if not rt:
+                        continue
+                    fg = _run_rgb(r)
+                    if fg is None or fg == bg_rgb:
+                        continue
+                    sz = r.font.size.pt if r.font.size else 12.0
+                    is_large = (sz >= 18.0) or (sz >= 14.0 and bool(r.font.bold))
+                    thresh = 3.0 if is_large else 4.5
+                    cr = _contrast_ratio(fg, bg_rgb)
+                    # Honor official HeXin brand orange token (217, 107, 39) on white/tint when >= 3.2:1
+                    is_brand_orange_pair = (fg == (217, 107, 39) or bg_rgb == (217, 107, 39)) and cr >= 3.2
+                    if cr < thresh and not is_brand_orange_pair:
+                        contrast_warns.append((s_idx, cr, fg, bg_rgb, sz, rt))
+                        break  # one warning per shape paragraph suffices
+
+        # 2) Text-vs-text overlap check (skip header tab vs title if cleanly disjoint)
+        n_tb = len(text_boxes)
+        for i in range(n_tb):
+            zi, ax0, ay0, ax1, ay1, _, _, _, _, ta, _ = text_boxes[i]
+            aa = max(1e-6, (ax1 - ax0) * (ay1 - ay0))
+            for j in range(i + 1, n_tb):
+                zj, bx0, by0, bx1, by1, _, _, _, _, tb, _ = text_boxes[j]
+                ox = min(ax1, bx1) - max(ax0, bx0)
+                oy = min(ay1, by1) - max(ay0, by0)
+                if ox >= 0.06 and oy >= 0.06:
+                    oa = ox * oy
+                    ba = max(1e-6, (bx1 - bx0) * (by1 - by0))
+                    if oa / min(aa, ba) >= 0.14:
+                        overlaps.append((s_idx, ta.replace("\n", " "), tb.replace("\n", " "), ox, oy))
+
+        # 3) Rule crosses text interior (skip rules drawn *behind* solid-filled badges/pills)
+        for z_l, lx0, ly0, lx1, ly1, orient in rules:
+            for z_t, tx0, ty0, tx1, ty1, _, _, _, _, txt, sh in text_boxes:
+                if orient == "h":
+                    ly = (ly0 + ly1) / 2.0
+                    if (ty0 + 0.025) < ly < (ty1 - 0.025) and min(lx1, tx1) - max(lx0, tx0) >= 0.25:
+                        if z_l > z_t or _shape_solid_rgb(sh) is None:
+                            rule_hits.append((s_idx, "h", txt.replace("\n", " / ")))
+                else:
+                    lx = (lx0 + lx1) / 2.0
+                    if (tx0 + 0.025) < lx < (tx1 - 0.025) and min(ly1, ty1) - max(ly0, ty0) >= 0.18:
+                        if z_l > z_t or _shape_solid_rgb(sh) is None:
+                            rule_hits.append((s_idx, "v", txt.replace("\n", " / ")))
+
+        # 4) Dangling vertical accent bar
+        for z_r, rx0, ry0, rx1, ry1, rgb, rw, rh, _ in filled_rects:
+            if not (0.02 <= rw <= 0.10 and rh >= 0.45 and not _is_light_neutral(rgb)):
+                continue
+            adj = [
+                t for t in text_boxes
+                if -0.02 <= (t[1] - rx1) <= 0.40 and min(t[4], ry1) - max(t[2], ry0) > 0.05
+            ]
+            if not adj:
+                continue
+            t_bot = max(t[4] for t in adj)
+            t_top = min(t[2] for t in adj)
+            t_h = max(0.05, t_bot - t_top)
+            if (ry1 - t_bot) >= 0.35 and rh > t_h * 1.55:
+                dangling_bars.append((s_idx, rh, t_h, ry1 - t_bot))
+
+        # 5) Top-heavy large text-only card
+        for z_r, rx0, ry0, rx1, ry1, rgb, rw, rh, _ in filled_rects:
+            if rw < 2.2 or rh < 1.3 or (rw >= 12.8 and rh >= 6.8):
+                continue
+            # Skip if card contains any image/table/chart
+            if any(
+                mx0 >= rx0 - 0.05 and mx1 <= rx1 + 0.05 and my0 >= ry0 - 0.05 and my1 <= ry1 + 0.05
+                for mx0, my0, mx1, my1 in has_media_or_table
+            ):
+                continue
+            inside = [
+                t for t in text_boxes
+                if t[0] > z_r and rx0 <= (t[1] + t[3]) / 2.0 <= rx1 and ry0 <= (t[2] + t[4]) / 2.0 <= ry1
+            ]
+            if not inside:
+                continue
+            max_bot = max(t[4] for t in inside)
+            fill_ratio = (max_bot - ry0) / rh
+            # Flag only clearly empty lower half (> 48% dead bottom)
+            if fill_ratio < 0.52 and (ry1 - max_bot) >= 0.72:
+                sample = inside[0][9].replace("\n", " / ")
+                top_heavy.append((s_idx, fill_ratio, ry1 - max_bot, sample))
+
+    return contrast_warns, overlaps, rule_hits, dangling_bars, top_heavy, slanted_lines
+
+
 def audit_pptx(pptx_path, dump_all=False, max_chars_warn=750, overview_budget=520):
     prs = Presentation(pptx_path)
     violations = []
@@ -479,10 +991,62 @@ def audit_pptx(pptx_path, dump_all=False, max_chars_warn=750, overview_budget=52
             preview = txt if len(txt) <= 50 else txt[:47] + "..."
             print(f"  - [BODY_FONT_SMALL] Slide {s_idx:02d}: {sz:.1f}pt (< 12pt) -> {preview}")
 
+    overflows, orphans, table_slides, row_drifts = check_layout_and_structure(prs)
+    if overflows or orphans or row_drifts or len(table_slides) >= 3:
+        print("\n[LAYOUT_WARN] Pre-render geometry & structure advisories:")
+        for s_idx, est_h, box_h, txt in overflows:
+            preview = txt if len(txt) <= 46 else txt[:43] + "..."
+            print(f"  - [TEXT_OVERFLOW_EST] Slide {s_idx:02d}: est {est_h:.2f}\" > box {box_h:.2f}\" -> {preview}")
+        for s_idx, tail, txt in orphans:
+            preview = txt if len(txt) <= 46 else txt[:43] + "..."
+            print(f"  - [CJK_ORPHAN_WRAP] Slide {s_idx:02d}: tail「{tail}」 -> {preview}")
+        for s_idx, drift, lt, rt in row_drifts:
+            print(f"  - [ROW_CENTER_DRIFT] Slide {s_idx:02d}: drift {drift:+.2f}\" [{lt}] vs [{rt}...]")
+        if len(table_slides) >= 3:
+            ts = ", ".join(f"P{x:02d}" for x in table_slides)
+            print(f"  - [DECK_TABLE_OVERUSE] {len(table_slides)} large-table slides ({ts}); consider swapping some for charts/diagrams.")
+
+    html_leaks, bold_plus, raw_subs, punct_mix, scenario_hits = check_char_hygiene(prs)
+    if html_leaks or bold_plus or raw_subs or punct_mix or scenario_hits:
+        print("\n[CHAR_HYGIENE] Character, symbol & markup checks:")
+        for s_idx, tok, txt in html_leaks:
+            print(f"  - [HTML_ENTITY_LEAK] Slide {s_idx:02d}: '{tok}' -> {txt[:46]}")
+        for s_idx, rt, txt in bold_plus[:12]:
+            print(f"  - [BOLD_HALFWIDTH_PLUS] Slide {s_idx:02d}: '{rt}' (use full-width '＋' to avoid ✦ in LibreOffice)")
+        for s_idx, kind, txt in raw_subs[:8]:
+            print(f"  - [RAW_UNICODE_SUBSCRIPT] Slide {s_idx:02d} ({kind}): -> {txt[:46]}")
+        for s_idx, txt in punct_mix[:8]:
+            print(f"  - [PUNCT_MIX] Slide {s_idx:02d}: mixed CJK/ASCII punctuation -> {txt[:46]}")
+        for s_idx, txt in scenario_hits[:6]:
+            print(f"  - [SCENARIO_DATA_NOTE] Slide {s_idx:02d}: verify caliber/source note -> {txt[:46]}")
+
+    typo_rows, smallest_slides = compute_typography_summary(prs)
+    if smallest_slides and any(r[2] >= 10.0 for r in typo_rows):
+        sm_txt = ", ".join(f"P{s:02d}(p50={p50:.1f}pt, <12pt:{pct:.0f}%)" for s, p50, pct, _ in smallest_slides)
+        print(f"\n[TYPO_SUMMARY] Smallest content slides: {sm_txt}")
+
+    contrast_warns, overlaps, rule_hits, dangling_bars, top_heavy, slanted_lines = check_geometry_and_contrast(prs)
+    qa_count = len(contrast_warns) + len(overlaps) + len(rule_hits) + len(dangling_bars) + len(top_heavy) + len(slanted_lines)
+    if qa_count > 0:
+        print("\n[QA_ADVISORY] Visual-review inspired checks (contrast, collision, alignment):")
+        for s_idx, cr, fg, bg, sz, rt in contrast_warns[:10]:
+            print(f"  - [CONTRAST_LOW] Slide {s_idx:02d}: {cr:.2f}:1 ({sz:.1f}pt fg={fg} bg={bg}) -> {rt[:30]}")
+        for s_idx, ta, tb, ox, oy in overlaps[:8]:
+            print(f"  - [TEXT_OVERLAP] Slide {s_idx:02d}: ({ox:.2f}\"x{oy:.2f}\") 「{ta[:16]}」 ↔ 「{tb[:16]}」")
+        for s_idx, orient, txt in rule_hits[:8]:
+            print(f"  - [RULE_CROSSES_TEXT] Slide {s_idx:02d} ({orient}): -> {txt[:42]}")
+        for s_idx, rh, th, tail in dangling_bars[:8]:
+            print(f"  - [DANGLING_ACCENT_BAR] Slide {s_idx:02d}: bar {rh:.2f}\" vs text {th:.2f}\" (tail {tail:.2f}\")")
+        for s_idx, fr, dead, txt in top_heavy[:8]:
+            print(f"  - [TOP_HEAVY_BOX] Slide {s_idx:02d}: fill {fr*100:.0f}% (dead bottom {dead:.2f}\") -> {txt[:34]}")
+        for s_idx, deg, x0, y0, w, h in slanted_lines[:6]:
+            print(f"  - [NEAR_AXIS_SLANTED_LINE] Slide {s_idx:02d}: {deg:.1f}° at ({x0:.2f},{y0:.2f}) size ({w:.2f}x{h:.2f})")
+
     hard_font_errors = len(lead_issues) + len(micro_issues)
+    hard_markup_errors = len(html_leaks)
     soft_font_errors = len(body_small_issues)
 
-    if violations or hard_font_errors > 0:
+    if violations or hard_font_errors > 0 or hard_markup_errors > 0:
         if violations:
             print(f"\n[FAIL] Found {len(violations)} formal-deck text violation(s):")
             for s_idx, cat, cat_desc, matched, line in violations:
@@ -490,26 +1054,30 @@ def audit_pptx(pptx_path, dump_all=False, max_chars_warn=750, overview_budget=52
                 print(f"  - Slide {s_idx:02d} [{cat}] matched '{matched}' -> {preview}")
         if hard_font_errors > 0:
             print(f"\n[FAIL] Found {hard_font_errors} hard typography violation(s) ([LEAD_TOO_SMALL] / [MICRO_FONT]).")
-        return len(violations) + hard_font_errors, cohesion_count, soft_font_errors
+        if hard_markup_errors > 0:
+            print(f"\n[FAIL] Found {hard_markup_errors} raw HTML entity leak(s) ([HTML_ENTITY_LEAK]).")
+        return len(violations) + hard_font_errors + hard_markup_errors, cohesion_count, soft_font_errors, qa_count
 
-    print("\n[PASS] Zero meta-leakage, dialog residue, planner self-explanation, WIP, or hard typography violations found.")
-    return 0, cohesion_count, soft_font_errors
+    print("\n[PASS] Zero meta-leakage, dialog residue, planner self-explanation, WIP, HTML leaks, or hard typography violations found.")
+    return 0, cohesion_count, soft_font_errors, qa_count
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Audit formal PPTX slides for meta-leakage, bloat, typography & cross-slide repetition.")
+    parser = argparse.ArgumentParser(description="Audit formal PPTX slides for meta-leakage, bloat, typography, contrast & geometry.")
     parser.add_argument("pptx_path", help="Path to the .pptx file to audit")
     parser.add_argument("--warn-only", action="store_true", help="Always exit 0 even when violations exist")
     parser.add_argument("--strict-cohesion", action="store_true", help="Exit non-zero if [DECK_COHESION_WARN] items are found")
     parser.add_argument("--strict-font", action="store_true", help="Exit non-zero if [BODY_FONT_SMALL] items are found")
+    parser.add_argument("--strict-qa", action="store_true", help="Exit non-zero if [QA_ADVISORY] items are found")
     parser.add_argument("--dump-all", action="store_true", help="Print all extracted on-screen slide text")
     args = parser.parse_args()
 
-    count, cohesion_count, soft_font_errors = audit_pptx(args.pptx_path, dump_all=args.dump_all)
+    count, cohesion_count, soft_font_errors, qa_count = audit_pptx(args.pptx_path, dump_all=args.dump_all)
     if not args.warn_only and (
         count > 0
         or (args.strict_cohesion and cohesion_count > 0)
         or (args.strict_font and soft_font_errors > 0)
+        or (args.strict_qa and qa_count > 0)
     ):
         sys.exit(1)
     sys.exit(0)

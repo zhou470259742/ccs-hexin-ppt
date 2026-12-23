@@ -17,6 +17,7 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.oxml import parse_xml
 from pptx.oxml.xmlchemy import OxmlElement
 
@@ -44,6 +45,8 @@ C_RED_BORDER = RGBColor(0xE6, 0xB8, 0xB8)
 
 C_NAVY = RGBColor(0x1F, 0x4E, 0x79)
 C_BLUE = RGBColor(0x2E, 0x75, 0xB6)
+C_COBALT = RGBColor(0x32, 0x56, 0xC8)
+C_COBALT_DARK = RGBColor(0x25, 0x48, 0xA6)
 C_BLUE_TINT = RGBColor(0xF4, 0xF8, 0xFC)
 C_BLUE_BD = RGBColor(0xBD, 0xD4, 0xEB)
 
@@ -445,6 +448,401 @@ def add_card_shell(slide, left, top, width, height, fill_color=C_WHITE, line_col
                  max(0.10, width - 2 * divider_inset_x), 0.012,
                  fill_color=divider_color or line_color)
     return card
+
+
+# ---------------------------------------------------------------------------
+# Unified Outer Container Library (13 Executive Variants, Zero Shadow Drift)
+# ---------------------------------------------------------------------------
+CONTAINER_VARIANTS = (
+    "top_bar",         # A: 圆角底 + 顶部居中细色条
+    "left_bar",        # B: 圆角底 + 左侧内缩竖条
+    "header_band",     # 01: 方正实色报头 + 可选左侧反白单字章
+    "spine",           # 02: 左侧竖排脊柱栏（架构分层/纵轴）
+    "open_top_bar",    # 03: 顶块实色横条 + 开放无框 + 底细线
+    "tint_anchor",     # 04: 极淡底无硬描边 + 顶/底锚线
+    "solid_hero",      # 05: 深色实底主角锚点卡
+    "dashed_zone",     # 06: 虚线域框 + 压线标题
+    "split_cap",       # 07: 上圆下直拼合头卡（ROUND_2_SAME_RECTANGLE）
+    "ribbon_header",   # 09: 斜切阶段丝带头（CHEVRON）
+    "floating_tab",    # 10: 悬浮铭牌标签卡（实色胶囊压边）
+    "backplate",       # 11: 叠层背板卡（原生错位实体投影）
+    "corner_bracket",  # 12: 四角 L 折角科技框
+)
+
+
+def _default_tint_for(accent_color):
+    """Return harmonious soft tint & border pair for an accent color."""
+    rgb = _rgb_tuple(accent_color) if accent_color is not None else _rgb_tuple(C_RED)
+    if rgb == _rgb_tuple(C_NAVY) or rgb == _rgb_tuple(C_BLUE):
+        return C_BLUE_TINT, C_BLUE_BD
+    if rgb == _rgb_tuple(C_ORANGE):
+        return C_ORANGE_TINT, C_ORANGE_BD
+    if rgb == _rgb_tuple(C_DARK) or rgb == _rgb_tuple(C_MUTED):
+        return C_GRAY_BG, C_BORDER_DK
+    return C_RED_TINT, C_RED_BORDER
+
+
+def add_container(slide, left, top, width, height, variant="top_bar", title="",
+                  accent_color=C_RED, secondary_color=None, fill_color=None,
+                  line_color=None, line_pt=1.0, header_h=0.38, title_size=12.0,
+                  title_color=None, seal=None, corner_radius=0.05,
+                  spine_w=0.40, tab_pad_x=0.22, bracket_len=0.28,
+                  bracket_thick=0.038, backplate_offset=0.07,
+                  pad_x=0.16, pad_y=0.12):
+    """
+    Draw one of 13 HeXin-native outer containers with zero cross-platform shadow drift.
+    Note: Excludes red-square+underline header idiom (08) to avoid clashing with master header.
+
+    Returns dict: {"shape": outer_shape, "body": (bx, by, bw, bh)} giving the safe inner box.
+    """
+    if variant not in CONTAINER_VARIANTS:
+        raise ValueError(f"Unknown container variant {variant!r}; expected one of {CONTAINER_VARIANTS}")
+
+    def_tint, def_bd = _default_tint_for(accent_color)
+    sec = secondary_color if secondary_color is not None else (
+        C_NAVY if _rgb_tuple(accent_color) != _rgb_tuple(C_NAVY) else C_RED
+    )
+
+    if variant == "top_bar":
+        sh = add_card_shell(
+            slide, left, top, width, height,
+            fill_color=fill_color or def_tint,
+            line_color=line_color or def_bd,
+            line_pt=line_pt, corner_radius=corner_radius,
+            accent_color=accent_color,
+        )
+        by = top + 0.14
+        if title:
+            add_textbox(slide, left + pad_x, by, width - 2 * pad_x, 0.30, title,
+                        font_size=title_size, bold=True,
+                        color=title_color or accent_color, valign=MSO_ANCHOR.MIDDLE)
+            by += 0.34
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "left_bar":
+        sh = add_rect(slide, left, top, width, height,
+                      fill_color=fill_color or C_GRAY_BG,
+                      line_color=line_color or C_BORDER_DK,
+                      line_pt=line_pt, rounded=True, corner_radius=corner_radius)
+        add_left_accent(slide, left, top, height, accent_color, bar_w=0.065, inset_x=0.055, inset_y=0.14)
+        bx = left + 0.22
+        by = top + pad_y
+        bw = max(0.1, width - 0.22 - pad_x)
+        if title:
+            add_textbox(slide, bx, by, bw, 0.30, title, font_size=title_size, bold=True,
+                        color=title_color or accent_color, valign=MSO_ANCHOR.MIDDLE)
+            by += 0.34
+        return {"shape": sh, "body": (bx, by, bw, max(0.1, top + height - pad_y - by))}
+
+    if variant == "header_band":
+        sh = add_rect(slide, left, top, width, height,
+                      fill_color=fill_color or C_WHITE,
+                      line_color=line_color or C_BORDER_DK,
+                      line_pt=line_pt, rounded=False)
+        add_rect(slide, left, top, width, header_h, fill_color=accent_color, rounded=False)
+        tx = left + pad_x
+        if seal:
+            sq = max(0.22, header_h - 0.12)
+            sx = left + 0.09
+            sy = top + (header_h - sq) / 2.0
+            add_rect(slide, sx, sy, sq, sq, fill_color=C_WHITE, rounded=False)
+            add_textbox(slide, sx, sy - 0.01, sq, sq, seal[:1],
+                        font_size=max(9.5, title_size - 0.5), bold=True,
+                        color=accent_color, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+            tx = sx + sq + 0.10
+        if title:
+            add_textbox(slide, tx, top + 0.02, max(0.1, left + width - pad_x - tx), header_h - 0.04,
+                        title, font_size=title_size, bold=True,
+                        color=title_color or C_WHITE, valign=MSO_ANCHOR.MIDDLE)
+        by = top + header_h + pad_y
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "spine":
+        sh = add_rect(slide, left, top, width, height,
+                      fill_color=fill_color or C_WHITE,
+                      line_color=line_color or C_BORDER_DK,
+                      line_pt=line_pt, rounded=False)
+        add_rect(slide, left, top, spine_w, height, fill_color=accent_color, rounded=False)
+        if title:
+            vtxt = "\n".join(list(title)) if ("\n" not in title and len(title) <= 6) else title
+            add_textbox(slide, left + 0.02, top + 0.08, max(0.1, spine_w - 0.04), max(0.1, height - 0.16),
+                        vtxt, font_size=min(title_size, 11.5), bold=True,
+                        color=title_color or C_WHITE, align=PP_ALIGN.CENTER,
+                        valign=MSO_ANCHOR.MIDDLE, line_spacing=1.18)
+        bx = left + spine_w + pad_x
+        return {"shape": sh, "body": (bx, top + pad_y, max(0.1, width - spine_w - 2 * pad_x), max(0.1, height - 2 * pad_y))}
+
+    if variant == "open_top_bar":
+        sh = add_rect(slide, left, top, width, header_h, fill_color=accent_color, rounded=False)
+        if title:
+            add_textbox(slide, left + pad_x, top + 0.02, max(0.1, width - 2 * pad_x), header_h - 0.04,
+                        title, font_size=title_size, bold=True,
+                        color=title_color or C_WHITE, valign=MSO_ANCHOR.MIDDLE)
+        add_rect(slide, left, top + height - 0.022, width, 0.022,
+                 fill_color=line_color or C_BORDER_DK)
+        by = top + header_h + pad_y
+        return {"shape": sh, "body": (left + 0.04, by, max(0.1, width - 0.08), max(0.1, top + height - 0.06 - by))}
+
+    if variant == "tint_anchor":
+        sh = add_rect(slide, left, top, width, height,
+                      fill_color=fill_color or RGBColor(0xF5, 0xF7, 0xFA),
+                      line_color=None, rounded=False)
+        add_rect(slide, left, top, width, 0.045, fill_color=accent_color)
+        add_rect(slide, left, top + height - 0.028, width, 0.028, fill_color=line_color or def_bd)
+        by = top + 0.14
+        if title:
+            add_textbox(slide, left + pad_x, by, max(0.1, width - 2 * pad_x), 0.30, title,
+                        font_size=title_size, bold=True, color=title_color or C_DARK,
+                        valign=MSO_ANCHOR.MIDDLE)
+            by += 0.34
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - 0.10 - by))}
+
+    if variant == "solid_hero":
+        sh = add_rect(slide, left, top, width, height,
+                      fill_color=fill_color or accent_color,
+                      line_color=None, rounded=True, corner_radius=corner_radius)
+        by = top + pad_y
+        if title:
+            add_textbox(slide, left + pad_x, by, max(0.1, width - 2 * pad_x), 0.30, title,
+                        font_size=title_size, bold=True, color=title_color or C_WHITE,
+                        valign=MSO_ANCHOR.MIDDLE)
+            add_rect(slide, left + pad_x, by + 0.33, min(0.62, width * 0.25), 0.032,
+                     fill_color=secondary_color or C_ORANGE_BD)
+            by += 0.42
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "dashed_zone":
+        edge_y = top + 0.11
+        sh = add_rect(slide, left, edge_y, width, max(0.2, height - 0.11),
+                      fill_color=fill_color or C_WHITE,
+                      line_color=line_color or def_bd,
+                      line_pt=max(1.2, line_pt), rounded=True, corner_radius=corner_radius)
+        sh.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+        if title:
+            tw = min(width - 0.36, measure_text_width(title, title_size, bold=True) + 0.24)
+            add_rect(slide, left + 0.14, edge_y - 0.13, tw, 0.26, fill_color=fill_color or C_WHITE)
+            add_textbox(slide, left + 0.18, edge_y - 0.13, max(0.1, tw - 0.08), 0.26, title,
+                        font_size=title_size, bold=True, color=title_color or accent_color,
+                        valign=MSO_ANCHOR.MIDDLE)
+        by = edge_y + 0.22
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "split_cap":
+        body = slide.shapes.add_shape(MSO_SHAPE.ROUND_2_SAME_RECTANGLE,
+                                      Inches(left), Inches(top + header_h - 0.02),
+                                      Inches(width), Inches(max(0.2, height - header_h + 0.02)))
+        body.adjustments[0] = 0.0
+        body.adjustments[1] = min(0.14, corner_radius * 1.6)
+        body.fill.solid()
+        body.fill.fore_color.rgb = fill_color or def_tint
+        body.line.color.rgb = line_color or def_bd
+        body.line.width = Pt(line_pt)
+        strip_shadow(body)
+
+        hdr = slide.shapes.add_shape(MSO_SHAPE.ROUND_2_SAME_RECTANGLE,
+                                     Inches(left), Inches(top), Inches(width), Inches(header_h))
+        hdr.adjustments[0] = min(0.32, corner_radius * 4.2)
+        hdr.adjustments[1] = 0.0
+        hdr.fill.solid()
+        hdr.fill.fore_color.rgb = accent_color
+        hdr.line.color.rgb = accent_color
+        hdr.line.width = Pt(line_pt)
+        strip_shadow(hdr)
+
+        if title:
+            add_textbox(slide, left + pad_x, top + 0.02, max(0.1, width - 2 * pad_x), header_h - 0.04,
+                        title, font_size=title_size, bold=True, color=title_color or C_WHITE,
+                        valign=MSO_ANCHOR.MIDDLE)
+        by = top + header_h + pad_y
+        return {"shape": body, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "ribbon_header":
+        sh = add_rect(slide, left, top + header_h, width, max(0.2, height - header_h),
+                      fill_color=fill_color or C_GRAY_BG,
+                      line_color=line_color or C_BORDER, line_pt=max(0.8, line_pt), rounded=False)
+        chev = slide.shapes.add_shape(MSO_SHAPE.CHEVRON, Inches(left), Inches(top),
+                                      Inches(width), Inches(header_h - 0.02))
+        if chev.adjustments:
+            chev.adjustments[0] = 0.075
+        chev.fill.solid()
+        chev.fill.fore_color.rgb = accent_color
+        chev.line.fill.background()
+        strip_shadow(chev)
+        if title:
+            add_textbox(slide, left + 0.24, top + 0.01, max(0.1, width - 0.42), header_h - 0.04,
+                        title, font_size=title_size, bold=True, color=title_color or C_WHITE,
+                        valign=MSO_ANCHOR.MIDDLE)
+        by = top + header_h + pad_y
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "floating_tab":
+        edge_y = top + 0.14
+        sh = add_rect(slide, left, edge_y, width, max(0.2, height - 0.14),
+                      fill_color=fill_color or def_tint,
+                      line_color=line_color or def_bd,
+                      line_pt=line_pt, rounded=True, corner_radius=corner_radius)
+        if title:
+            pw = min(width - 0.28, measure_text_width(title, max(10.0, title_size - 0.5), bold=True) + 2 * tab_pad_x)
+            add_badge(slide, left + 0.14, top - 0.01, pw, 0.30, title,
+                      bg_color=accent_color, text_color=title_color or C_WHITE,
+                      font_size=max(10.0, title_size - 0.5), bold=True)
+        by = edge_y + 0.26
+        return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
+
+    if variant == "backplate":
+        off = backplate_offset
+        add_rect(slide, left + off, top + off, width - off, height - off,
+                 fill_color=line_color or def_bd, line_color=None,
+                 rounded=True, corner_radius=corner_radius)
+        sh = add_rect(slide, left, top, width - off, height - off,
+                      fill_color=fill_color or C_WHITE,
+                      line_color=accent_color, line_pt=line_pt,
+                      rounded=True, corner_radius=corner_radius)
+        by = top + pad_y
+        bw = max(0.1, width - off - 2 * pad_x)
+        if title:
+            add_textbox(slide, left + pad_x, by, bw, 0.28, title,
+                        font_size=title_size, bold=True,
+                        color=title_color or accent_color, valign=MSO_ANCHOR.MIDDLE)
+            add_rect(slide, left + pad_x, by + 0.31, bw, 0.014, fill_color=C_BORDER)
+            by += 0.38
+        return {"shape": sh, "body": (left + pad_x, by, bw, max(0.1, top + height - off - pad_y - by))}
+
+    # variant == "corner_bracket"
+    sh = add_rect(slide, left, top, width, height,
+                  fill_color=fill_color or RGBColor(0xFB, 0xFC, 0xFE),
+                  line_color=line_color or RGBColor(0xEC, 0xF0, 0xF5),
+                  line_pt=0.6, rounded=False)
+    bl = min(bracket_len, width * 0.22, height * 0.28)
+    bt = bracket_thick
+    # Top-left & bottom-right = accent_color; top-right & bottom-left = secondary_color
+    add_rect(slide, left, top, bl, bt, fill_color=accent_color)
+    add_rect(slide, left, top, bt, bl, fill_color=accent_color)
+    add_rect(slide, left + width - bl, top, bl, bt, fill_color=sec)
+    add_rect(slide, left + width - bt, top, bt, bl, fill_color=sec)
+    add_rect(slide, left, top + height - bt, bl, bt, fill_color=sec)
+    add_rect(slide, left, top + height - bl, bt, bl, fill_color=sec)
+    add_rect(slide, left + width - bl, top + height - bt, bl, bt, fill_color=accent_color)
+    add_rect(slide, left + width - bt, top + height - bl, bt, bl, fill_color=accent_color)
+    by = top + pad_y
+    if title:
+        add_textbox(slide, left + pad_x + 0.02, by, max(0.1, width - 2 * pad_x - 0.04), 0.30,
+                    title, font_size=title_size, bold=True,
+                    color=title_color or C_DARK, valign=MSO_ANCHOR.MIDDLE)
+        by += 0.34
+    return {"shape": sh, "body": (left + pad_x + 0.02, by, max(0.1, width - 2 * pad_x - 0.04), max(0.1, top + height - pad_y - by))}
+
+
+def _set_linear_gradient(shape, color_top, color_bot, angle=270.0):
+    """Apply crisp 2-stop vertical linear gradient (angle=270° renders top->bottom in OOXML/LibreOffice)."""
+    shape.fill.gradient()
+    shape.fill.gradient_angle = angle
+    stops = shape.fill.gradient_stops
+    stops[0].color.rgb = color_top
+    stops[0].position = 0.0
+    stops[1].color.rgb = color_bot
+    stops[1].position = 1.0
+
+
+def add_staggered_columns(slide, left, top, width, height, columns,
+                          theme="crimson_cobalt", gap=0.30, stagger_dy=0.38,
+                          corner_radius=0.045, icon_map=None,
+                          eyebrow_size=12.5, title_size=20.0, body_size=11.5,
+                          icon_size=0.36, dark_first=False, line_spacing=1.26):
+    """
+    Draw staggered-height alternating light/dark pillar columns with two-line eyebrow+title,
+    icon rows, dashed horizontal dividers, and subtle layered backplate (zero shadow drift).
+
+    columns: list of dicts [{"eyebrow": "...", "title": "...", "items": [(icon_key, text), ...]}, ...]
+             (or plain text string items if no icon_map is provided).
+    theme:   "crimson_cobalt" (default, royal cobalt + master #C00000 theme red),
+             "cobalt", "crimson", or "navy".
+    """
+    # Theme tuples: (top_rgb, bot_rgb, title_accent_rgb, divider_rgb, eyebrow_rgb)
+    # Note: red keeps bright #C80808 -> #B00000 centered tightly on official header red #C00000.
+    crimson_spec = (RGBColor(0xC8, 0x08, 0x08), RGBColor(0xB0, 0x00, 0x00),
+                    RGBColor(0xFF, 0xE2, 0x99), RGBColor(0xDF, 0x73, 0x73), RGBColor(0xFD, 0xE8, 0xE8))
+    cobalt_spec = (C_COBALT, C_COBALT_DARK,
+                   RGBColor(0xFF, 0xD1, 0x66), RGBColor(0x6C, 0x89, 0xDD), RGBColor(0xE0, 0xE7, 0xFF))
+    navy_spec = (C_NAVY, RGBColor(0x16, 0x3A, 0x5B),
+                 RGBColor(0xF6, 0xC1, 0x77), RGBColor(0x52, 0x7A, 0xA1), RGBColor(0xD8, 0xE4, 0xF0))
+
+    theme_map = {
+        "crimson_cobalt": ([cobalt_spec, crimson_spec], RGBColor(0x2B, 0x4F, 0xC0), RGBColor(0xDF, 0xE3, 0xEE)),
+        "cobalt": ([cobalt_spec], RGBColor(0x2B, 0x4F, 0xC0), RGBColor(0xDC, 0xE4, 0xF5)),
+        "crimson": ([crimson_spec], C_RED, RGBColor(0xEB, 0xDC, 0xDC)),
+        "navy": ([navy_spec], C_NAVY, RGBColor(0xDC, 0xE2, 0xEA)),
+    }
+    if theme not in theme_map:
+        raise ValueError(f"Unknown theme {theme!r}; expected one of {tuple(theme_map)}")
+
+    dark_palettes, light_title_c, plate_tint = theme_map[theme]
+    n = len(columns)
+    cw = (width - gap * (n - 1)) / float(n)
+    dark_idx = 0
+    for i, col in enumerate(columns):
+        is_dark = (i % 2 == 0) if dark_first else (i % 2 == 1)
+        cy = top + (0.0 if is_dark else stagger_dy)
+        ch = height - (0.0 if is_dark else stagger_dy)
+        cx = left + i * (cw + gap)
+
+        # Crisp layered offset backplate (cross-platform consistent depth)
+        add_rect(slide, cx + 0.055, cy + 0.065, cw, ch,
+                 fill_color=plate_tint, line_color=None, rounded=True, corner_radius=corner_radius)
+        if is_dark:
+            c_top, c_bot, title_acc, div_c, eye_c = dark_palettes[dark_idx % len(dark_palettes)]
+            dark_idx += 1
+            card = add_rect(slide, cx, cy, cw, ch, fill_color=c_top, line_color=None,
+                            rounded=True, corner_radius=corner_radius)
+            _set_linear_gradient(card, c_top, c_bot, angle=270.0)
+            eyebrow_c, title_c, txt_c = eye_c, title_acc, C_WHITE
+        else:
+            add_rect(slide, cx, cy, cw, ch, fill_color=C_WHITE,
+                     line_color=RGBColor(0xE0, 0xE7, 0xF5), line_pt=0.9,
+                     rounded=True, corner_radius=corner_radius)
+            eyebrow_c = RGBColor(0x4B, 0x55, 0x63)
+            title_c, txt_c = light_title_c, C_BODY
+            div_c = RGBColor(0xD3, 0xDC, 0xEC)
+
+        add_textbox(slide, cx + 0.24, cy + 0.28, cw - 0.48, 0.26, col.get("eyebrow", ""),
+                    font_size=eyebrow_size, color=eyebrow_c, valign=MSO_ANCHOR.MIDDLE)
+        add_textbox(slide, cx + 0.24, cy + 0.56, cw - 0.48, 0.42, col.get("title", ""),
+                    font_size=title_size, bold=True, color=title_c, valign=MSO_ANCHOR.MIDDLE)
+
+        items = col.get("items", [])
+        if not items:
+            continue
+        body_top = cy + 1.22
+        body_h = ch - 1.46
+        row_h = body_h / float(len(items))
+        for j, item in enumerate(items):
+            ry = body_top + j * row_h
+            if isinstance(item, (tuple, list)) and len(item) == 2:
+                ic_key, desc = item
+            else:
+                ic_key, desc = None, str(item)
+            has_ic = bool(icon_map and ic_key and ic_key in icon_map)
+            if has_ic:
+                slide.shapes.add_picture(
+                    icon_map[ic_key],
+                    Inches(cx + 0.24),
+                    Inches(ry + (row_h - icon_size) / 2.0),
+                    width=Inches(icon_size),
+                )
+                tx = cx + 0.24 + icon_size + 0.12
+            else:
+                tx = cx + 0.24
+            add_textbox(slide, tx, ry + 0.04, cx + cw - 0.22 - tx, row_h - 0.08, desc,
+                        font_size=body_size, color=txt_c, valign=MSO_ANCHOR.MIDDLE,
+                        line_spacing=line_spacing)
+            if j < len(items) - 1:
+                ln = slide.shapes.add_connector(
+                    1, Inches(cx + 0.24), Inches(ry + row_h), Inches(cx + cw - 0.24), Inches(ry + row_h)
+                )
+                ln.line.color.rgb = div_c
+                ln.line.width = Pt(0.9)
+                ln.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+                strip_shadow(ln)
 
 
 def add_arrow(slide, direction, left, top, width, height, fill_color=C_RED):
@@ -1118,3 +1516,736 @@ def add_tag_pill(slide, left, top, width, height, text, bg_color=C_WHITE, text_c
             height=Inches(bh_in),
         )
     return pill
+
+
+# ---------------------------------------------------------------------------
+# Self-Contained Tabler Icon Library (6,193 MIT SVGs in resources/icons/)
+# ---------------------------------------------------------------------------
+ICONS_ZIP = str(SKILL_DIR / "resources" / "icons" / "tabler_icons.zip")
+_ICON_INDEX_CACHE = None
+
+
+def _load_icon_index():
+    global _ICON_INDEX_CACHE
+    if _ICON_INDEX_CACHE is None:
+        import json
+        import zipfile
+
+        with zipfile.ZipFile(ICONS_ZIP, "r") as zf:
+            _ICON_INDEX_CACHE = json.loads(zf.read("index.json").decode("utf-8"))
+    return _ICON_INDEX_CACHE
+
+
+def search_icons(query, library=None, limit=12):
+    """
+    Instant offline keyword search across bundled Tabler icons (tabler-outline / tabler-filled).
+    Returns list of dicts: {id, lib, name, category, tags}.
+    """
+    q = str(query).strip().lower()
+    if not q:
+        return []
+    tokens = [t for t in q.replace("-", " ").split() if t]
+    scored = []
+    for item in _load_icon_index():
+        if library and item["lib"] != library:
+            continue
+        name = item["name"].lower()
+        cat = item.get("category", "").lower()
+        tags = [t.lower() for t in item.get("tags", [])]
+        score = 0
+        if name == q:
+            score += 100
+        elif name.startswith(q):
+            score += 60
+        elif q in name:
+            score += 35
+        for tok in tokens:
+            if tok == name:
+                score += 40
+            elif tok in name:
+                score += 18
+            if tok in tags:
+                score += 16
+            elif any(tok in t for t in tags):
+                score += 8
+            if tok in cat:
+                score += 4
+        if score > 0:
+            # Prefer outline slightly on ties (crisp on white slides)
+            tie = 1 if item["lib"] == "tabler-outline" else 0
+            scored.append((score, tie, item))
+    scored.sort(key=lambda x: (-x[0], -x[1], x[2]["name"]))
+    return [x[2] for x in scored[:limit]]
+
+
+def _rgb_to_hex(color):
+    if isinstance(color, str):
+        s = color.strip().lstrip("#")
+        return f"#{s.upper()}"
+    r, g, b = _rgb_tuple(color)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _hex_to_rgb(hex_str):
+    s = hex_str.strip().lstrip("#")
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def _render_svg_alpha_to_rgba(raw_png_path, out_png_path, fg_rgb, bg_circle_rgb=None,
+                              size=256, pad_ratio=0.22):
+    """
+    Convert a black-on-white rendered SVG icon PNG into a razor-sharp transparent RGBA PNG
+    tinted to fg_rgb, optionally placed dead-center inside a solid anti-aliased bg_circle_rgb badge.
+    """
+    import numpy as np
+    from PIL import ImageDraw
+
+    im = Image.open(raw_png_path).convert("L")
+    if im.size != (size, size):
+        im = im.resize((size, size), Image.LANCZOS)
+    gray = np.asarray(im, dtype=np.float32) / 255.0
+    alpha = np.clip(1.0 - gray, 0.0, 1.0)
+    rgba = np.zeros((size, size, 4), dtype=np.uint8)
+    rgba[:, :, 0] = fg_rgb[0]
+    rgba[:, :, 1] = fg_rgb[1]
+    rgba[:, :, 2] = fg_rgb[2]
+    rgba[:, :, 3] = np.round(alpha * 255.0).astype(np.uint8)
+    fg_im = Image.fromarray(rgba, mode="RGBA")
+
+    if bg_circle_rgb is not None:
+        # 2x supersampled circle badge for razor-sharp edge
+        ss = size * 2
+        badge = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+        d = ImageDraw.Draw(badge)
+        margin = int(round(ss * 0.03))
+        d.ellipse(
+            [margin, margin, ss - margin - 1, ss - margin - 1],
+            fill=(bg_circle_rgb[0], bg_circle_rgb[1], bg_circle_rgb[2], 255),
+        )
+        badge = badge.resize((size, size), Image.LANCZOS)
+        inner = max(8, int(round(size * (1.0 - 2.0 * pad_ratio))))
+        fg_scaled = fg_im.resize((inner, inner), Image.LANCZOS)
+        off = (size - inner) // 2
+        badge.alpha_composite(fg_scaled, (off, off))
+        out_im = badge
+    else:
+        out_im = fg_im
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_png_path)), exist_ok=True)
+    out_im.save(out_png_path, "PNG")
+    return out_png_path
+
+
+def render_icons_png(specs, out_dir, size=256, stroke_width=2.0):
+    """
+    Batch-render bundled Tabler SVG icons into transparent RGBA PNGs using ONE LibreOffice call
+    (zero extra Python dependencies). Supports optional circular filled badges.
+
+    specs: list of dicts, each with:
+      - id: "tabler-outline/cpu" or "tabler-filled/bolt" (bare name defaults to tabler-outline)
+      - color: RGBColor / (r, g, b) / "#RRGGBB" (default C_NAVY)
+      - name: output basename without .png (optional, defaults to sanitized id)
+      - bg_circle: optional badge circle fill color (RGBColor / tuple / hex)
+      - pad_ratio: optional inner padding inside bg_circle (default 0.22)
+      - stroke_width: optional per-icon stroke width override
+
+    Returns dict mapping `name` -> absolute PNG path.
+    """
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+    import zipfile
+
+    os.makedirs(out_dir, exist_ok=True)
+    tmp_dir = tempfile.mkdtemp(prefix="hx_icons_")
+    results = {}
+    staged = []
+    try:
+        with zipfile.ZipFile(ICONS_ZIP, "r") as zf:
+            available = set(zf.namelist())
+            for spec in specs:
+                icon_id = spec["id"]
+                if "/" not in icon_id:
+                    icon_id = f"tabler-outline/{icon_id}"
+                member = f"{icon_id}.svg"
+                if member not in available:
+                    raise KeyError(f"Icon not found in tabler_icons.zip: {icon_id}")
+                raw_svg = zf.read(member).decode("utf-8")
+                # Render pure black on white so anti-aliased alpha is mathematically exact for ANY fg color (even white!)
+                svg = raw_svg.replace("currentColor", "#000000")
+                svg = re.sub(r'width="24"', f'width="{size}"', svg, count=1)
+                svg = re.sub(r'height="24"', f'height="{size}"', svg, count=1)
+                sw = spec.get("stroke_width", stroke_width)
+                if sw != 2.0 and 'stroke-width="2"' in svg:
+                    svg = svg.replace('stroke-width="2"', f'stroke-width="{sw:g}"', 1)
+
+                safe_name = spec.get("name") or icon_id.replace("/", "_")
+                svg_path = os.path.join(tmp_dir, f"{safe_name}.svg")
+                with open(svg_path, "w", encoding="utf-8") as f:
+                    f.write(svg)
+                staged.append((safe_name, svg_path, spec))
+
+        if not staged:
+            return results
+
+        lo_prof = "file:///tmp/lo_prof_ppt"
+        cmd = ["soffice", "--headless", "--norestore", "--nodefault",
+               f"-env:UserInstallation={lo_prof}", "--convert-to", "png",
+               "--outdir", tmp_dir] + [p for _, p, _ in staged]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError(f"LibreOffice icon render failed: {proc.stderr.strip() or proc.stdout.strip()}")
+
+        for safe_name, _, spec in staged:
+            raw_png = os.path.join(tmp_dir, f"{safe_name}.png")
+            out_png = os.path.join(out_dir, f"{safe_name}.png")
+            fg = _hex_to_rgb(_rgb_to_hex(spec.get("color", C_NAVY)))
+            bg_c = spec.get("bg_circle")
+            bg_rgb = _hex_to_rgb(_rgb_to_hex(bg_c)) if bg_c is not None else None
+            _render_svg_alpha_to_rgba(
+                raw_png, out_png, fg, bg_circle_rgb=bg_rgb,
+                size=size, pad_ratio=spec.get("pad_ratio", 0.22),
+            )
+            results[safe_name] = out_png
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Native Excel-Backed PowerPoint Charts (HeXin VI Styled)
+# ---------------------------------------------------------------------------
+def _apply_chart_xml_font(element, font_name=FONT_MAIN, size_pt=None, bold=None, color_hex=None):
+    """Apply unified 微软雅黑 font attributes to an OOXML chart text run/defRPr node."""
+    ns_a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    if element is None:
+        return
+    if size_pt is not None:
+        element.set("sz", str(int(round(size_pt * 100))))
+    if bold is not None:
+        element.set("b", "1" if bold else "0")
+    if color_hex is not None:
+        ch = color_hex.lstrip("#").upper()
+        for old in element.findall(f"{ns_a}solidFill"):
+            element.remove(old)
+        sf = OxmlElement("a:solidFill")
+        clr = OxmlElement("a:srgbClr")
+        clr.set("val", ch)
+        sf.append(clr)
+        element.insert(0, sf)
+    for tag in ("latin", "ea", "cs"):
+        for old in element.findall(f"{ns_a}{tag}"):
+            element.remove(old)
+        el = OxmlElement(f"a:{tag}")
+        el.set("typeface", font_name)
+        element.append(el)
+
+
+def add_native_chart(slide, chart_type, left, top, width, height, categories, series,
+                     title=None, colors=None, show_data_labels=True, show_legend=None,
+                     number_format=None, gap_width=90, label_font_size=10.5,
+                     axis_font_size=10.5, hole_size=55):
+    """
+    Insert a true Excel-backed editable PowerPoint chart styled in HeXin VI palette & 微软雅黑.
+
+    chart_type: 'column' | 'bar' | 'column_stacked' | 'bar_stacked' | 'line' | 'pie' | 'doughnut'
+    categories: list of category labels
+    series: list of (series_name, values_list) tuples
+    colors: optional list of RGBColor / hex colors (defaults to [C_RED, C_NAVY, C_ORANGE, C_BLUE, C_MUTED])
+    """
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
+
+    type_map = {
+        "column": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "bar": XL_CHART_TYPE.BAR_CLUSTERED,
+        "column_stacked": XL_CHART_TYPE.COLUMN_STACKED,
+        "bar_stacked": XL_CHART_TYPE.BAR_STACKED,
+        "line": XL_CHART_TYPE.LINE_MARKERS,
+        "pie": XL_CHART_TYPE.PIE,
+        "doughnut": XL_CHART_TYPE.DOUGHNUT,
+    }
+    if chart_type not in type_map:
+        raise ValueError(f"Unsupported chart_type '{chart_type}'. Choose from {sorted(type_map)}")
+
+    palette = list(colors) if colors else [C_RED, C_NAVY, C_ORANGE, C_BLUE, C_MUTED, C_BORDER_DK]
+    palette_rgb = [c if isinstance(c, RGBColor) else RGBColor(*_hex_to_rgb(c)) for c in palette]
+
+    data = CategoryChartData()
+    data.categories = list(categories)
+    for s_name, s_vals in series:
+        data.add_series(str(s_name), list(s_vals))
+
+    graphic_frame = slide.shapes.add_chart(
+        type_map[chart_type],
+        Inches(left), Inches(top), Inches(width), Inches(height),
+        data,
+    )
+    chart = graphic_frame.chart
+    chart.has_title = bool(title)
+    if title:
+        chart.chart_title.text_frame.text = norm_bold_plus(str(title), True)
+        for p in chart.chart_title.text_frame.paragraphs:
+            for r in p.runs:
+                apply_run_font(r)
+                r.font.size = Pt(13.0)
+                r.font.bold = True
+                r.font.color.rgb = C_DARK
+
+    is_circular = chart_type in ("pie", "doughnut")
+    eff_legend = (len(series) > 1 or is_circular) if show_legend is None else bool(show_legend)
+    chart.has_legend = eff_legend
+    if eff_legend:
+        chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+        chart.legend.include_in_layout = False
+        chart.legend.font.name = FONT_MAIN
+        chart.legend.font.size = Pt(axis_font_size)
+        chart.legend.font.color.rgb = C_BODY
+
+    plot = chart.plots[0]
+    plot.has_data_labels = bool(show_data_labels)
+    if chart_type in ("column", "bar", "column_stacked", "bar_stacked"):
+        plot.gap_width = int(gap_width)
+    if chart_type == "doughnut":
+        plot._element.append(parse_xml(f'<c:holeSize xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" val="{int(hole_size)}"/>'))
+
+    if show_data_labels:
+        dl = plot.data_labels
+        dl.font.name = FONT_MAIN
+        dl.font.size = Pt(label_font_size)
+        dl.font.bold = True
+        dl.font.color.rgb = C_DARK
+        if number_format:
+            dl.number_format = number_format
+            dl.number_format_is_linked = False
+        if chart_type in ("column", "bar"):
+            dl.position = XL_LABEL_POSITION.OUTSIDE_END
+        elif chart_type == "line":
+            dl.position = XL_LABEL_POSITION.ABOVE
+        elif chart_type in ("pie", "doughnut"):
+            dl.show_percentage = True
+            dl.show_value = False
+            dl.font.color.rgb = C_WHITE
+
+    # Color series (or slices for circular charts)
+    if is_circular:
+        ser = plot.series[0]
+        for idx_pt in range(len(categories)):
+            pt = ser.points[idx_pt]
+            pt.format.fill.solid()
+            pt.format.fill.fore_color.rgb = palette_rgb[idx_pt % len(palette_rgb)]
+            pt.format.line.color.rgb = C_WHITE
+            pt.format.line.width = Pt(1.2)
+    else:
+        for idx_s, ser in enumerate(plot.series):
+            clr = palette_rgb[idx_s % len(palette_rgb)]
+            if chart_type == "line":
+                ser.format.line.color.rgb = clr
+                ser.format.line.width = Pt(2.4)
+                ser.marker.style = 8  # circle
+                ser.marker.size = 7
+                ser.marker.format.fill.solid()
+                ser.marker.format.fill.fore_color.rgb = clr
+                ser.marker.format.line.color.rgb = C_WHITE
+                ser.marker.format.line.width = Pt(1.0)
+            else:
+                ser.format.fill.solid()
+                ser.format.fill.fore_color.rgb = clr
+                ser.format.line.fill.background()
+
+        # Subtle clean axes & gridlines
+        cat_ax = chart.category_axis
+        cat_ax.tick_labels.font.name = FONT_MAIN
+        cat_ax.tick_labels.font.size = Pt(axis_font_size)
+        cat_ax.tick_labels.font.color.rgb = C_BODY
+        cat_ax.format.line.color.rgb = C_BORDER_DK
+        cat_ax.format.line.width = Pt(0.75)
+        cat_ax.has_major_gridlines = False
+
+        val_ax = chart.value_axis
+        val_ax.tick_labels.font.name = FONT_MAIN
+        val_ax.tick_labels.font.size = Pt(max(9.5, axis_font_size - 0.5))
+        val_ax.tick_labels.font.color.rgb = C_MUTED
+        val_ax.format.line.fill.background()
+        val_ax.has_major_gridlines = True
+        val_ax.major_gridlines.format.line.color.rgb = RGBColor(0xE5, 0xEA, 0xF0)
+        val_ax.major_gridlines.format.line.width = Pt(0.6)
+        if number_format:
+            val_ax.tick_labels.number_format = number_format
+            val_ax.tick_labels.number_format_is_linked = False
+
+    # Strip outer chart frame border & unify East Asian font across chart XML
+    ns_c = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+    ns_a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    cSpace = chart._chartSpace
+    spPr = cSpace.find(f"{ns_c}spPr")
+    if spPr is None:
+        spPr = parse_xml(
+            f'<c:spPr xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+            f'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            f'<a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>'
+        )
+        cSpace.append(spPr)
+    for def_rpr in cSpace.iter(f"{ns_a}defRPr"):
+        _apply_chart_xml_font(def_rpr, FONT_MAIN)
+    for r_pr in cSpace.iter(f"{ns_a}rPr"):
+        _apply_chart_xml_font(r_pr, FONT_MAIN)
+    return graphic_frame
+
+
+# ---------------------------------------------------------------------------
+# Built-in Pure-Vector Diagram Library (20 Curated Editable Components)
+# ---------------------------------------------------------------------------
+DIAGRAM_LIBRARY_PPTX = SKILL_DIR / "resources" / "diagram_library.pptx"
+DIAGRAM_INDEX_JSON = SKILL_DIR / "resources" / "diagram_index.json"
+
+
+def list_diagrams(category=None):
+    """Return metadata dicts for curated built-in native vector diagrams."""
+    import json
+    if not DIAGRAM_INDEX_JSON.exists():
+        return []
+    with open(DIAGRAM_INDEX_JSON, "r", encoding="utf-8") as f:
+        items = json.load(f)
+    if category:
+        items = [x for x in items if x.get("cat") == category]
+    return items
+
+
+def _remap_diagram_colors(el, scheme_map, srgb_map=None):
+    """Resolve schemeClr -> explicit srgbClr (keeping alpha/tint/shade/lumMod children) and remap srgb hues."""
+    ns_a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    srgb_map = srgb_map or {}
+    for node in list(el.iter()):
+        if node.tag == f"{ns_a}schemeClr":
+            val = node.get("val", "")
+            if val in scheme_map:
+                node.tag = f"{ns_a}srgbClr"
+                node.set("val", scheme_map[val])
+        elif node.tag == f"{ns_a}srgbClr" and srgb_map:
+            uv = (node.get("val") or "").upper()
+            if uv in srgb_map:
+                node.set("val", srgb_map[uv])
+
+
+def import_diagram(prs, key, tab_label, title_text, lead_line=None,
+                   theme="cobalt_crimson", target_box=None,
+                   notes="", title_fs=20, font_name=FONT_MAIN):
+    """
+    Create an official HeXin body slide and clone a curated pure-vector diagram component
+    from resources/diagram_library.pptx into its safe content area.
+
+    All shapes remain 100% native editable PowerPoint shapes (edit text, swap icons, adjust
+    colors freely). Uses exact designer Bezier/arc geometry with zero hand-coding distortion.
+
+    theme:
+      - "cobalt_crimson": Royal cobalt (#3256C8) primary + HeXin theme red (#C00000) accent (default)
+      - "cobalt":         Royal cobalt (#3256C8) + luminous sky blue (#4B8DF8)
+      - "crimson":        HeXin theme red (#C80808) + coral accent (#E04A4A)
+      - "keep":           Preserve source vibrant blue (#0165FF) + cyan (#00BEFF)
+
+    Returns (slide, imported_elements).
+    """
+    import copy
+    import io
+    from pptx.shapes.autoshape import Shape as _AutoShape
+
+    items = list_diagrams()
+    match = next((x for x in items if x["key"] == key or str(x["src"]) == str(key)), None)
+    if match is None:
+        avail = ", ".join(x["key"] for x in items)
+        raise KeyError(f"Unknown diagram key {key!r}. Available: {avail}")
+
+    if target_box is None:
+        top_y = 1.32 if lead_line else 0.94
+        target_box = (CONTENT_X, top_y, CONTENT_W, 6.94 - top_y)
+    tx, ty, tw, th = target_box
+
+    dst_slide = add_body_slide(
+        prs, tab_label, title_text, lead_line=lead_line, notes=notes, title_fs=title_fs
+    )
+    lib_prs = Presentation(str(DIAGRAM_LIBRARY_PPTX))
+    src_slide = lib_prs.slides[match["lib_idx"]]
+
+    # Measure combined bounding box of all top-level shapes on source diagram slide
+    ns_a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    ns_r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    allowed_tags = {f"{ns_p}sp", f"{ns_p}grpSp", f"{ns_p}cxnSp", f"{ns_p}pic", f"{ns_p}graphicFrame"}
+
+    src_shapes = []
+    slide_w_emu = int(Inches(SLIDE_W))
+    slide_h_emu = int(Inches(SLIDE_H))
+    for sh in src_slide.shapes:
+        if sh._element.tag not in allowed_tags:
+            continue
+        # Strip full-slide decorative background rectangle (no text, covers canvas) so diagram floats cleanly on white
+        if sh.left is not None and sh.top is not None and sh.width is not None and sh.height is not None:
+            has_txt = bool(sh.has_text_frame and sh.text_frame.text.strip())
+            if not has_txt and sh.width >= slide_w_emu * 0.92 and sh.height >= slide_h_emu * 0.90:
+                continue
+        src_shapes.append(sh)
+    if not src_shapes:
+        return dst_slide, []
+
+    min_x = min(sh.left for sh in src_shapes)
+    min_y = min(sh.top for sh in src_shapes)
+    max_x = max(sh.left + sh.width for sh in src_shapes)
+    max_y = max(sh.top + sh.height for sh in src_shapes)
+    src_w = max(1, max_x - min_x)
+    src_h = max(1, max_y - min_y)
+
+    # Also compute uniform scale for grouped shapes' internal font/stroke fidelity
+    tgt_x = int(Inches(tx))
+    tgt_y = int(Inches(ty))
+    tgt_w = int(Inches(tw))
+    tgt_h = int(Inches(th))
+    scale = min(tgt_w / float(src_w), tgt_h / float(src_h), 1.0)
+    off_x = tgt_x + (tgt_w - int(src_w * scale)) // 2 - int(min_x * scale)
+    off_y = tgt_y + (tgt_h - int(src_h * scale)) // 2 - int(min_y * scale)
+
+    # Theme color tables (resolves source theme accent1=0165FF, accent2=00BEFF deterministically)
+    base_scheme = {
+        "dk1": "1F2937", "tx1": "1F2937",
+        "lt1": "FFFFFF", "bg1": "FFFFFF",
+        "dk2": "374151", "tx2": "374151",
+        "lt2": "F3F5F8", "bg2": "F3F5F8",
+        "accent3": "EEF2FA", "accent4": "FFD166",
+        "accent5": "4C79D9", "accent6": "2E75B6",
+    }
+    if theme == "cobalt_crimson":
+        scheme_map = {**base_scheme, "accent1": "3256C8", "accent2": "C00000"}
+        srgb_map = {"0165FF": "3256C8", "0066FF": "3256C8", "00BEFF": "C81018", "00B0F0": "C00000", "2548A6": "2548A6"}
+    elif theme == "cobalt":
+        scheme_map = {**base_scheme, "accent1": "3256C8", "accent2": "4B8DF8"}
+        srgb_map = {"0165FF": "3256C8", "0066FF": "3256C8", "00BEFF": "4B8DF8", "00B0F0": "4B8DF8"}
+    elif theme == "crimson":
+        scheme_map = {**base_scheme, "accent1": "C80808", "accent2": "E24B4B"}
+        srgb_map = {"0165FF": "C80808", "0066FF": "C00000", "00BEFF": "E24B4B", "00B0F0": "D93838"}
+    elif theme == "keep":
+        scheme_map = {**base_scheme, "accent1": "0165FF", "accent2": "00BEFF"}
+        srgb_map = {}
+    else:
+        raise ValueError(f"Unknown theme {theme!r}; expected cobalt_crimson/cobalt/crimson/keep")
+
+    # Assign unique shape IDs on dst_slide
+    spTree = dst_slide.shapes._spTree
+    used_ids = {int(el.get("id")) for el in spTree.iter(f"{ns_p}cNvPr") if (el.get("id") or "").isdigit()}
+    next_id = (max(used_ids) + 1) if used_ids else 100
+
+    # Copy any referenced image rels (skip external links)
+    rel_map = {}
+    for rid, rel in src_slide.part.rels.items():
+        if "image" in rel.reltype and not rel.is_external:
+            blob = rel.target_part.blob
+            _, new_rid = dst_slide.part.get_or_add_image_part(io.BytesIO(blob))
+            rel_map[rid] = new_rid
+
+    def _rescale_top_xfrm(el):
+        if el.tag == f"{ns_p}grpSp":
+            xfrm = el.find(f"{ns_p}grpSpPr/{ns_a}xfrm")
+        elif el.tag == f"{ns_p}graphicFrame":
+            xfrm = el.find(f"{ns_p}xfrm")
+        else:
+            xfrm = el.find(f"{ns_p}spPr/{ns_a}xfrm")
+        if xfrm is None:
+            return
+        off = xfrm.find(f"{ns_a}off")
+        ext = xfrm.find(f"{ns_a}ext")
+        if off is not None and ext is not None:
+            ox = int(off.get("x", "0"))
+            oy = int(off.get("y", "0"))
+            ex = int(ext.get("cx", "0"))
+            ey = int(ext.get("cy", "0"))
+            off.set("x", str(int(ox * scale) + off_x))
+            off.set("y", str(int(oy * scale) + off_y))
+            ext.set("cx", str(max(1, int(ex * scale))))
+            ext.set("cy", str(max(1, int(ey * scale))))
+
+    imported = []
+    for sh in src_shapes:
+        new_el = copy.deepcopy(sh._element)
+        _rescale_top_xfrm(new_el)
+        _remap_diagram_colors(new_el, scheme_map, srgb_map)
+        # Re-assign unique cNvPr ids, remap image rIds, and unify fonts to 微软雅黑
+        for sub in new_el.iter():
+            if sub.tag == f"{ns_p}cNvPr":
+                sub.set("id", str(next_id))
+                next_id += 1
+            elif sub.tag in (f"{ns_a}latin", f"{ns_a}ea", f"{ns_a}cs", f"{ns_a}sym"):
+                sub.set("typeface", font_name)
+            # Remap embedded image relationships
+            emb = sub.get(f"{ns_r}embed")
+            if emb and emb in rel_map:
+                sub.set(f"{ns_r}embed", rel_map[emb])
+        # Trim tight horizontal margins so YaHei labels inside badges/pills/spheres never wrap early
+        for body_pr in new_el.iter(f"{ns_a}bodyPr"):
+            for attr in ("lIns", "rIns"):
+                cur_ins = body_pr.get(attr)
+                if cur_ins is None or (cur_ins.isdigit() and int(cur_ins) > 12700):
+                    body_pr.set(attr, "12700")  # ~1pt
+        # Scale text sizes strictly proportionally (0.82 compensates YaHei width vs condensed source fonts)
+        for rpr in new_el.iter(f"{ns_a}rPr"):
+            sz = rpr.get("sz")
+            if sz and sz.isdigit():
+                new_sz = max(850, int(int(sz) * scale * 0.82))
+                rpr.set("sz", str(new_sz))
+        for def_rpr in new_el.iter(f"{ns_a}defRPr"):
+            sz = def_rpr.get("sz")
+            if sz and sz.isdigit():
+                new_sz = max(850, int(int(sz) * scale * 0.82))
+                def_rpr.set("sz", str(new_sz))
+        spTree.append(new_el)
+        imported.append(new_el)
+
+    return dst_slide, imported
+
+
+# ---------------------------------------------------------------------------
+# Lightweight Native Layout Primitives (Brushes, Not Rigid Templates)
+# ---------------------------------------------------------------------------
+def add_hex_quad(slide, center_x, center_y, core_text, quads,
+                 top_label="", bottom_label="",
+                 core_top=RGBColor(0xC8, 0x08, 0x08), core_bot=RGBColor(0xB0, 0x00, 0x00),
+                 card_left_x=CONTENT_X + 0.06, card_right_end=CONTENT_X + CONTENT_W - 0.06,
+                 card_h=1.20):
+    """
+    Draw a symmetric radial hub with a central hexagon core, dashed orbit ring, 4 gradient
+    satellite circles, chevron indicators («/»), and 4 layered floating white callout cards.
+
+    quads: list of 4 tuples [(side 'L'|'R', row 0|1, circle_label, card_title, card_desc, circle_rgb), ...]
+    """
+    cx, cy = center_x, center_y
+    add_oval(slide, cx - 2.38, cy - 2.38, 4.76, 4.76, fill_color=RGBColor(0xF5, 0xF7, 0xFD), line_color=None)
+    ring = add_oval(slide, cx - 2.26, cy - 2.26, 4.52, 4.52, fill_color=None,
+                    line_color=RGBColor(0xC5, 0xD2, 0xEE), line_pt=1.3)
+    ring.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+
+    hx = slide.shapes.add_shape(MSO_SHAPE.HEXAGON, Inches(cx - 1.08), Inches(cy - 0.94), Inches(2.16), Inches(1.88))
+    if hx.adjustments:
+        hx.adjustments[0] = 0.25
+    _set_linear_gradient(hx, core_top, core_bot, angle=270.0)
+    hx.line.color.rgb = C_WHITE
+    hx.line.width = Pt(3.0)
+    strip_shadow(hx)
+    add_textbox(slide, cx - 0.88, cy - 0.56, 1.76, 1.12, core_text,
+                font_size=18.0, bold=True, color=C_WHITE,
+                align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.22)
+
+    arr_c = RGBColor(0xC9, 0xD4, 0xEC)
+    add_arrow(slide, "left",  cx - 1.72, cy - 0.14, 0.44, 0.28, fill_color=arr_c)
+    add_arrow(slide, "right", cx + 1.28, cy - 0.14, 0.44, 0.28, fill_color=arr_c)
+    add_arrow(slide, "up",    cx - 0.14, cy - 1.62, 0.28, 0.44, fill_color=arr_c)
+    add_arrow(slide, "down",  cx - 0.14, cy + 1.18, 0.28, 0.44, fill_color=arr_c)
+
+    if top_label:
+        add_textbox(slide, cx - 1.20, cy - 2.66, 2.40, 0.28, top_label,
+                    font_size=12.0, bold=True, color=RGBColor(0x8C, 0xA0, 0xC8), align=PP_ALIGN.CENTER)
+    if bottom_label:
+        add_textbox(slide, cx - 1.20, cy + 2.38, 2.40, 0.28, bottom_label,
+                    font_size=12.0, bold=True, color=RGBColor(0x8C, 0xA0, 0xC8), align=PP_ALIGN.CENTER)
+
+    for side, row, clbl, ct, cd, cc in quads:
+        ym = cy - 1.22 if row == 0 else cy + 1.22
+        if side == "L":
+            ccx = cx - 1.88
+            card_x = card_left_x
+            card_w = ccx - 0.88 - card_x
+            arr_x, arr_txt = ccx - 0.82, "«"
+        else:
+            ccx = cx + 1.88
+            card_x = ccx + 0.88
+            card_w = card_right_end - card_x
+            arr_x, arr_txt = ccx + 0.62, "»"
+
+        ov = add_oval(slide, ccx - 0.60, ym - 0.60, 1.20, 1.20, fill_color=cc, line_color=C_WHITE, line_pt=2.5)
+        bot_c = RGBColor(0xB0, 0x00, 0x00) if _rgb_tuple(cc) == _rgb_tuple(C_RED) else C_COBALT_DARK
+        _set_linear_gradient(ov, cc, bot_c, angle=270.0)
+        add_textbox(slide, ccx - 0.50, ym - 0.36, 1.00, 0.72, clbl,
+                    font_size=13.0, bold=True, color=C_WHITE,
+                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.15)
+        add_textbox(slide, arr_x, ym - 0.22, 0.26, 0.44, arr_txt,
+                    font_size=22.0, bold=True, color=cc,
+                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+        add_rect(slide, card_x + 0.05, ym - card_h / 2.0 + 0.055, card_w, card_h,
+                 fill_color=RGBColor(0xE3, 0xE9, 0xF5), rounded=True, corner_radius=0.06)
+        add_rect(slide, card_x, ym - card_h / 2.0, card_w, card_h,
+                 fill_color=C_WHITE, line_color=RGBColor(0xDC, 0xE3, 0xF2), line_pt=0.9,
+                 rounded=True, corner_radius=0.06)
+        add_textbox(slide, card_x + 0.22, ym - card_h / 2.0 + 0.16, card_w - 0.44, 0.30, ct,
+                    font_size=13.5, bold=True, color=cc, valign=MSO_ANCHOR.MIDDLE)
+        add_textbox(slide, card_x + 0.22, ym - card_h / 2.0 + 0.50, card_w - 0.44, card_h - 0.60, cd,
+                    font_size=11.5, color=C_BODY, valign=MSO_ANCHOR.TOP, line_spacing=1.24)
+
+
+def add_diagonal_steps(slide, left, top, tiers, step_dx=1.12, step_dy=0.80,
+                       item_w=3.20, bar_h=0.66, title_size=12.5, desc_size=11.0,
+                       icon_path=None, icon_size=0.95):
+    """
+    Draw a minimalist borderless diagonal tier stack (great for security levels / layered governance).
+    tiers: list of (title, desc, accent_color)
+    """
+    if icon_path:
+        slide.shapes.add_picture(icon_path, Inches(left + 0.12), Inches(top + max(0.6, (len(tiers) - 1) * step_dy * 0.65)),
+                                 width=Inches(icon_size))
+    for i, (tt, td, tc) in enumerate(tiers):
+        tx = left + i * step_dx
+        ty = top + i * step_dy
+        add_rect(slide, tx, ty, 0.055, bar_h, fill_color=tc)
+        add_textbox(slide, tx + 0.16, ty, item_w, 0.28, tt,
+                    font_size=title_size, bold=True, color=tc, valign=MSO_ANCHOR.MIDDLE)
+        add_textbox(slide, tx + 0.16, ty + 0.28, item_w, bar_h - 0.28, td,
+                    font_size=desc_size, color=C_BODY, valign=MSO_ANCHOR.TOP, line_spacing=1.20)
+
+
+def add_bezier_curve(slide, start_xy, ctrl1_xy, ctrl2_xy, end_xy,
+                     color=C_COBALT, line_pt=2.2, dashed=False, arrow_end=False):
+    """
+    Draw a silky-smooth native OOXML cubic Bezier curve (<a:custGeom><a:cubicBezTo>) between
+    start_xy and end_xy (all coordinates in inches). Crisp vector in PowerPoint/WPS/LibreOffice.
+    """
+    xs = [start_xy[0], ctrl1_xy[0], ctrl2_xy[0], end_xy[0]]
+    ys = [start_xy[1], ctrl1_xy[1], ctrl2_xy[1], end_xy[1]]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    pad = 0.08
+    bx = min_x - pad
+    by = min_y - pad
+    bw = max(0.05, (max_x - min_x) + 2 * pad)
+    bh = max(0.05, (max_y - min_y) + 2 * pad)
+    pw, ph = 100000, 100000
+
+    def _pt(xy):
+        px = int(round((xy[0] - bx) / bw * pw))
+        py = int(round((xy[1] - by) / bh * ph))
+        return f'<a:pt x="{px}" y="{py}"/>'
+
+    sh = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(bx), Inches(by), Inches(bw), Inches(bh))
+    sh.fill.background()
+    sh.line.color.rgb = color
+    sh.line.width = Pt(line_pt)
+    if dashed:
+        sh.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+    strip_shadow(sh)
+
+    ns_a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    spPr = sh._element.spPr
+    for old_g in spPr.findall(f"{{{ns_a}}}prstGeom"):
+        spPr.remove(old_g)
+    cust_xml = (
+        f'<a:custGeom xmlns:a="{ns_a}">'
+        f'<a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>'
+        f'<a:rect l="0" t="0" r="{pw}" b="{ph}"/>'
+        f'<a:pathLst><a:path w="{pw}" h="{ph}">'
+        f'<a:moveTo>{_pt(start_xy)}</a:moveTo>'
+        f'<a:cubicBezTo>{_pt(ctrl1_xy)}{_pt(ctrl2_xy)}{_pt(end_xy)}</a:cubicBezTo>'
+        f'</a:path></a:pathLst></a:custGeom>'
+    )
+    spPr.insert(1, parse_xml(cust_xml))
+
+    if arrow_end:
+        ln = spPr.find(f"{{{ns_a}}}ln")
+        if ln is not None:
+            ln.append(parse_xml(f'<a:tailEnd xmlns:a="{ns_a}" type="triangle" w="med" len="med"/>'))
+    return sh

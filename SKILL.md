@@ -28,6 +28,7 @@ description: >-
 - **迭代已有 PPT**：若是在修改已存在的某套 PPT，直接在其原有任务目录内修改，不要重复新建目录。
   - **全量备份先行**：修改外部已有 PPTX（尤其是深色主题或客户来稿）单页前，先保留一份原稿备份（如 `backup_orig.pptx`、`backup_deck_v_<page>.pptx`），避免误改其余页面。
   - **防覆盖手工修订**：若用户曾在 PowerPoint/WPS 手工改动过 `.pptx`（如增删副标题、删页码、调换页序），改稿前必须先核对 `.pptx` 的修改时间、文件大小与脚本的文字/页序/版式差异并同步回脚本，严禁盲跑 `build.py` 覆盖手工修改；**仅修改文件名时只执行 `mv` 重命名并基于当前 `.pptx` 重导 PDF，绝不重跑 `build.py`**，同时在 `preview_pptx` 中传入 `renamedFrom` 以延续修订历史。
+  - **参考稿硬隔离**：用户提供的往期 PPTX 若**仅作风格/排版参考**，只抽配色、字体与结构拼图存入 `analysis/ref_deck/`，**严禁将旧稿业务数字、日期或客户名混入新稿正文口径**。
 
 ## 2. 全稿一盘棋与“一页一核心”铁律（防跨页/单页重复）
 
@@ -55,15 +56,27 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
   from ppt_kit import *
   ```
 - **固定外壳（5 个函数）**：`init_presentation()`、`setup_cover(...)`、`add_toc_slide(...)`、`add_body_slide(..., title_fs=20)`、`finalize_deck(...)`（自动清理模板示例页、生成红城剪影尾页、支持 `post_end_count` 将讨论/附页置于尾页之后、并自动填充页码 `01 / NN`）。
-- **增强画笔与交互助手**：`add_card_shell(...)`（纯圆角卡壳防直角穿帮）、`add_rich_runs(...)`（单框混排高亮关键指标）、`add_badge(..., link_to_slide=...)`（支持内部双向跳转按钮）、`add_oval(...)`、`add_movie_fit(...)` / `enable_interactive_video_playback(...)` / `add_media_card(...)`（高清视频嵌入与静音循环点播）、`dark_bg_to_rgba_feathered(...)` / `check_rgba_visual_center(...)`（暗底 3D 图透明羽化、alpha 主体裁紧与质心校验）、`generate_corner_ribbon(...)`（360 DPI 圆角裁切 45° 斜角状态丝带，不挤歪居中图标标题）、`generate_micro_badge(...)`（720 DPI 白边悬浮微角标，跨边框不压字且无 `< 9pt` 告警）、`measure_text_width(...)` / `add_tag_pill(...)`（实测 `微软雅黑` 字宽防拆词跨行，并数学居中 `[圆点＋文字]` 胶囊标签）。
+- **内置独立矢量图标库**：[tabler_icons.zip](./resources/icons/tabler_icons.zip)（**6,193 枚 MIT 许可 Tabler 图标**：`tabler-outline` 5,138 + `tabler-filled` 1,055，单包 2.9 MB、完全自包含不依赖外部技能）；用 `search_icons(query)` 秒检关键词，用 `render_icons_png(specs, out_dir)` 单次 LibreOffice 批量染成和信 VI 透明 RGBA PNG（支持 `bg_circle` 圆底徽章）。
+- **增强画笔与交互助手**：`add_container(..., variant=...)`（**13 种原生外层容器库**，返回 `{"shape", "body"}` 安全内区：`top_bar` / `left_bar` / `header_band` 实色报头＋单字章 / `spine` 左侧竖排脊柱 / `open_top_bar` 顶块无框立柱 / `tint_anchor` 极淡底＋锚线 / `solid_hero` 深色实底主角卡 / `dashed_zone` 虚线域框·压线标题 / `split_cap` 原生双圆角拼合头 / `ribbon_header` 斜切阶段丝带头 / `floating_tab` 悬浮铭牌标签 / `backplate` 叠层背板实体投影 / `corner_bracket` 四角 L 折角科技框；已排除与官方母版页眉撞车的红底序号＋横线风格）、`add_staggered_columns(..., theme="crimson_cobalt"|"cobalt"|"crimson"|"navy")`（**高低错落明暗交替 3–4 栏立柱**，含双行大小标题、图标＋虚线极简分隔、皇家钴蓝 `C_COBALT` `#3256C8→#2548A6` 与主题红 `#C80808→#B00000` 微渐变）、`add_card_shell(...)`（向后兼容旧脚本）、`add_rich_runs(...)`（单框混排高亮关键指标）、`add_badge(..., link_to_slide=...)`（支持内部双向跳转按钮）、`add_oval(...)`、`add_native_chart(...)`（**Excel 数据驱动的原生可编辑柱/条/折线/饼/环图**，自动套和信红蓝橙配色与 `微软雅黑`）、`add_movie_fit(...)` / `enable_interactive_video_playback(...)` / `add_media_card(...)`（高清视频嵌入与静音循环点播）、`dark_bg_to_rgba_feathered(...)` / `check_rgba_visual_center(...)`（暗底 3D 图透明羽化、alpha 主体裁紧与质心校验）、`generate_corner_ribbon(...)`（360 DPI 圆角裁切 45° 斜角状态丝带，不挤歪居中图标标题）、`generate_micro_badge(...)`（720 DPI 白边悬浮微角标，跨边框不压字且无 `< 9pt` 告警）、`measure_text_width(...)` / `add_tag_pill(...)`（实测 `微软雅黑` 字宽防拆词跨行，并数学居中 `[圆点＋文字]` 胶囊标签）。
 - **自由画布安全区**：`x=0.48..12.85`（宽 `12.37"`），`y=1.24..6.96`（高 `5.72"`，避开导语行与 `y=7.08` 页脚线）；**仅在用户明确要求“单页高密度、信息不删减”时**，可临时将左右外边距收窄至 `0.24"`（可用宽 `12.85"`），并同步重对齐导语、页脚横线与落款。
 
 ## 4. 反死板设计原则（禁止套模）
 
 - **因内容定版式**：每页先看核心逻辑关系（分层架构、时序演进、因果闭环、矩阵对比、实景案例、核心指标等），再设计专属图解结构；绝不把不同逻辑硬塞进同一种三栏/四宫格卡片。
-- **拒绝连续同构**：相邻 2~3 页主动变化视觉节奏与构图重心；适度结合真实系统截图、矢量结构图、信息表或自定义配图打破纯文字感。
+- **拒绝连续同构与外层容器混搭**：相邻 2~3 页主动变化视觉节奏与构图重心；**单页内建议只混搭 2~3 种有语义分工的外层容器**（如主平台 `header_band` 或 `backplate` ＋ 独立子域 `dashed_zone` ＋ 底部演进 `open_top_bar` / `tint_anchor` 去框；深色 `solid_hero` 每页最多 1 块压场），**严禁同一页连续堆砌 3 块以上同款圆角细条盒**；适度结合真实系统截图、矢量结构图、信息表或自定义配图打破纯文字感。
 - **按需突破工具库**：`ppt_kit.py` 仅提供基础画笔（矩形/圆角/内缩竖条/标签/箭头/等比图片/表格）；需要原生图表、连线、自由曲线或复杂插画时直接使用 `python-pptx` 原生 API 或配图。
-- **推荐非卡片灵活版式库（打破同质网格）**：
+- **内置纯矢量图示组件库（合适就用、不合适就自由布局）**：[diagram_library.pptx](./resources/diagram_library.pptx) ＋ [diagram_index.json](./resources/diagram_index.json)（**29 套零位图失真、全可编辑原生矢量图示，仅 2.54 MB**）；用 `list_diagrams(category=None)` 查询、用 **`import_diagram(prs, key, tab_label, title_text, lead_line=..., theme="cobalt_crimson"|"cobalt"|"crimson"|"keep")`** 一键克隆进和信母版并自动缩放居中、统一 `微软雅黑` 与色板换肤（`accent1` 皇家钴蓝 `#3256C8`、`accent2` 主题红 `#C00000`），返回 `(slide, imported_elements)` 后可继续改字、换图标、微调结构。涵盖：
+  - **闭环 / 辐射 / 架构（11）**：`s030_trefoil`（三叶互锁）、`s032_orbit_3`（中心三卫星轨道）、`s039_hex_hub`（大六边形＋四卫星）、`s042_pdca_3d`（3D 椭圆 PDCA）、`s050_shield_5`（五角保障盾牌）、`s052_lifecycle_6`（六瓣生命周期）、`s056_hex_6dim`（六维放射）、`bt_red_hub_4`（中心大红圆＋四角放射）、`bt_hub_3x2`（中心核＋3×2 环绕）、`bt_center_quad`（中心平台核＋四角胶囊）、`bt_grid6_arc`（2×3 图标＋底弧总结）
+  - **演进 / 阶梯 / 路径（7）**：`s040_stair_4`（阶梯四阶段）、`s054_wave_5`（波浪五步法）、`s064_ladder_4`（四级阶梯成长）、`s068_arc_4step`（斜升四步法）、`s070_trend_plan`（折线计划轴）、`s073_bars_5`（增高柱状历程）、`bt_curve_timeline`（上升曲线走势时间轴）
+  - **对比 / 分析 / 排期（11）**：`s027_vs_compare`（左右 VS 对比）、`s031_three_pillar`（三栏平台＋底锚）、`s046_swot`（十字 SWOT）、`s049_five_forces`（波特五力）、`s076_gantt_lite`（轻量甘特排期）、`s085_mode_3col`（中列高亮三模式）、`s097_funnel_4`（透视漏斗）、`bt_dual_challenge`（双大号编号挑战）、`bt_problem_solution`（左五痛点→右五解法）、`bt_four_bar_arrow`（顶四列无框＋底箭条）、`bt_dual_orbit`（双圆交叠双生态）
+  - **使用原则（丰富表达，绝不固化）**：内置图示与容器都是**画笔库而不是模具**，**自由构图始终是默认选项**。仅在某页业务逻辑恰好高度契合时选用组件，并在其基础上改字、换图标、调布局；不契合或需要专属表达时，由你直接按内容自由排版绘制。单套汇报建议仅在少数最出彩的关键页调用内置图示，**严禁为了“用组件”而整套套模、削足适履或重复同一图示**。
+- **推荐非卡片灵活版式库（打破同质网格，自由构图灵感菜单）**：
+  - **交错高低并列四栏**：`add_staggered_columns(..., theme="crimson_cobalt")`（白底与钴蓝/主题红渐变柱错落交替，双行大小标题＋图标虚线分隔）。
+  - **中心六边形核 ＋ 四圆环外引白卡**：`add_hex_quad(...)`（适合“一核四维愿景 / 四大能力目标”，纯几何对称零失真）。
+  - **三层斜落去框阶梯**：`add_diagonal_steps(...)`（极简留白＋左竖线斜向递进，适合安全分级/权限/三层防御）。
+  - **三项 KPI 突破卡**：纯白卡配钴蓝/主题红顶条＋极简图标＋大号百分比 `▲/▼`＋单行简注（适合核心增长与提效指标）。
+  - **三阶斜升发展目标**：优先用 **`add_bezier_curve()`** 平滑向上贝塞尔曲线串联 3 个圆标图标节点（比死板斜直线更自然优雅，注意最低节点底标距页脚线留足 `≥ 0.35"`），适合短中长期演进。
+  - **左深色痛点锚 ＋ 右三错落卡** / **顶斜切彩带图标头三栏** / **底部半圆拱理念＋三扇区** / **微斜细灰线四栏＋大号水印字母** / **底部起伏基座竖线吊大号数字** / **居中大字观点＋下三枚圆标收口**。
   - **左右对比流**：左浅灰收“旧做法/旧痛点”，中箭头转折，右大留白列新架构或关键课题。
   - **二维战略定位象限**：用坐标系直观标出“有所为/有所不为”与自身不可替代生态位。
   - **Keynote 主视觉 ＋ 极简三锚点**：大图（占比 ~60%）＋ 右侧大号数字三句核心洞察。
@@ -76,10 +89,10 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
 - **统一微软雅黑**：除非特殊艺术字，全稿标题、正文、英文、数字及表格一律统一使用 **`微软雅黑`**（`a:latin`、`a:ea`、`a:cs` 全量绑定 `微软雅黑`，通过 `apply_run_font` 与 `normalize_slide_fonts` 自动兜底，禁止混用 Arial、宋体、Calibri、华文楷体等）。
 - **重点数据分层高光**：同一组对比数据或要点内，基线/说明保持柔和底色，**关键突破数字与目标值**使用强调色＋加粗放大（如 `add_rich_runs()` 将 `25%–30% →` 与 **`50%＋`** 分层配色），避免大段同色平铺导致重点淹没。
 - **字号红线与对齐规范**：
-  - **页标题与头部导语**：页标题 `20pt` 加粗（加右上角跳转按钮的长标题可微调 `title_fs=18.5`）；头部总结性导语 **≥ 16pt**（推荐 `16–18pt` 加粗，清晰点明变化与价值）；
+  - **页标题与头部导语**：页标题 `20pt` 加粗（加右上角跳转按钮的长标题可微调 `title_fs=18.5`）；头部导语 `lead_line` 为**按需可选**（**严禁每页硬凑**——台账表页、自带主线箭条页及底部已有总结条的收尾页建议省略，把空间还给正文）；保留时字号 **≥ 16pt** 加粗、**单行宽度占可用画布 `70%–90%`**（`12.37"` 画布约 `8.7"–11.1"`，避免半截留白或折成 2 行）；
   - **正文最小 12pt 底线**：全稿正常正文、卡片主体与表格主体 **≥ 12pt**（格子放不下时优先精简文稿或合并/减少卡片列数，严禁擅自压缩正文至 `8–11pt` 迁就版面；**仅当用户明确指定局部 `11pt` 时例外**，且须同步放宽行距至 `1.28–1.30` 保障可读性）；
   - **辅助文字豁免边界**：仅页脚（`9.5–10pt`）及正文下方的简短说明、来源标注与紧凑图解角标允许略低于 `12pt`（建议 `9.5–11.5pt`，全稿严禁出现 `< 9pt` 极小字）；
-  - **框内垂直居中**：单行标签与居中框内文字设 `line_spacing=1.0`，避免因行高偏大导致视觉偏下。
+  - **框内垂直居中与同行对称**：单行标签与居中框内文字设 `line_spacing=1.0`，避免因行高偏大导致视觉偏下；**行内「左胶囊/图标 ＋ 右多行正文」必须按同一行中心 `row_mid_y` 对称定位**（严禁各自凭感觉写固定 top 偏移）。
 - **透明插画主体裁紧与视觉居中**：暗底 3D 科技图嵌入前须通过 `dark_bg_to_rgba_feathered()` 去框转透明 RGBA、边缘羽化，并**按 alpha 有效主体边界重裁**（禁止保留大圈淡光晕空白导致 `add_image_fit()` 视觉偏心）；嵌入后用 `check_rgba_visual_center()` 核对中心接近 `(0.50, 0.50)`。
 - **圆角卡片防穿帮 & 平行对称**：
   - **严禁在圆角卡片顶部叠加直角矩形标题底框**（左右直角会探出并遮住圆角）；统一调用 `add_card_shell()`（纯圆角外框 ＋ 居中顶部细强调线 ＋ 内缩底分隔线）。
@@ -92,6 +105,7 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
 
 ## 6. 国企汇报内容口径与“零元注释泄露”铁律
 
+- **头部导语表达标准（保留导语时）**：既严禁**“报菜名式”复述下方模块名**（如“A升级，B、C与D协同演进”），也严禁**AI 套路转折腔或说教评点**（如“不再……而要……”“从 X 转向 Y”“先……再……”“共同症结”“堆指标”“拖累”等）；优先采用 **「短主线/方法引号提炼 ＋ 平实业务落点」**（如 `围绕“一次建设、多线复用”，推动自研平台从研发建设走向一线项目应用，同步夯实内部数转底座`），做到有高度、接地气、稳重得体。
 - **平实克制、事实说话**：结论客观务实、既不自我贬损（如用“起步态/拿不准请教”示弱），也不空喊口号（如“降维打击/全方位赋能”）；缺乏量化指标时写实“业务痛点 ＋ 技术方案 ＋ 过程成效”，严禁编造数据。
 - **脱敏与专业边界**：涉及具体地市、委办局或敏感客户名称时主动确认是否脱敏；**对已约定的脱敏简称（如 `GD`）全稿（含备注）锁死使用，严禁擅自展开还原全称**。跨专业新概念（如 SDD / A2A / Harness / 本体）首次出现配极简通俗注解；尾页之后的收尾页不带正文章节编号。
 - **严禁为省字硬缩成看不懂的“报文体/电报体”或生僻行业简称**：所有上屏文字必须自然顺口、一眼读懂（例如写“示范一次即定时执行”而不写“教一次复刻”，写“经营分析”而不写“经分”，写“高价值套餐”而不写“高套”，写“防爆巡检”而不写“无人外操”，写“多智能体协作”而不写“多体/跨体协作”，写“控制权限”而不写“管权”，写“人工复核签字”而不写“人审签字”）；**并列标签必须同维度**（如全角色/全能力/全指标，禁止将分类比例与使用角色混排），且禁止把标题倒写成同义缩写标签；格子放不下时优先调整版式、字号或精简条目数，绝不靠生硬砍字硬塞。
@@ -107,22 +121,32 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
 ## 7. 标准工作流与双闭环验收
 
 1. **先对齐结构**：复杂或新建汇报先确认目标受众、主副标题、章节脉络与《单页职责表》（先明确每页讲什么、不讲什么），再在独立任务目录写 `build.py`。
-2. **生成并运行上屏纯文本自检与自主自修复闭环（必跑阻断门）**：
-   每次新增或修改任何页面后，**无需等待用户提醒，必须自主触发并走完校验与自修复闭环**：
+2. **一键验证与双闭环验收（必跑阻断门，推荐优先用 `verify_deck.py`）**：
+   每次新增或修改任何页面后，**无需等待用户提醒，必须自主触发并走完校验与出图闭环**：
    ```bash
-   python3 "<task_dir>/build.py" && \
-   python3 "/Users/zw/.gemini/config/skills/ccs-hexin-ppt/scripts/audit_text.py" "<task_dir>/<title>.pptx" --strict-font
+   python3 "/Users/zw/.gemini/config/skills/ccs-hexin-ppt/scripts/verify_deck.py" "<task_dir>" --strict-font
    ```
-   `audit_text.py` 同时检查**单页元注释泄露、生硬报文体、生造压缩词、过土口语与 AI 味翻译腔黑话**（`META_BRACKET / DIALOG_LEAK / PLANNER_SELF_EXPLAIN / WIP_SCAFFOLD / AI_SLOP_TONE / TELEGRAPHIC_SLANG / JARGON_TRANSLATIONESE / COINED_COMPRESSION / OVERLY_CASUAL_SLANG`）、**全稿字号底线**（`[LEAD_TOO_SMALL]` 导语 `< 16pt`、`[MICRO_FONT]` 正文含 `< 9pt` 极小字、`[BODY_FONT_SMALL]` 长正文 `< 12pt`；加 `--strict-font` 转为严格拦截门）、**单页数字/口径重复提醒**（`[SAME_SLIDE_REPEAT]`：同一金额或百分比在单页出现 `≥ 3` 次）以及**全稿结构凝练度与跨页重复复读**（`[DECK_COHESION_WARN]`：`[OVERVIEW_BLOAT]` 总览/收尾过载＋高频跨页重复短语；可加 `--strict-cohesion` 将其转为严格拦截门）。随后按大屏朗读标准逐句复核变更页措辞；凡命中任何脚本违规、拗口生造词或视觉折行越界，必须在交付前自主修改 `build.py` 并重跑校验直至全绿通过。
-3. **同步导出高清 PDF（LibreOffice 隔离字体配置，防 CJK 乱码与视频卡死）**：
-   确保 `/tmp/lo_prof_ppt/user/fonts/` 已放入 `Microsoft_YaHei*.ttc` / `NotoSansCJKsc-*.otf`，再执行：
-   ```bash
-   soffice --headless --norestore --nodefault -env:UserInstallation=file:///tmp/lo_prof_ppt --convert-to pdf "<task_dir>/<title>.pptx" --outdir "<task_dir>"
-   ```
-   并用 `pdffonts` 核验 `MicrosoftYaHei` 已正常嵌入、页数一致。
-4. **强制抽帧视觉核验**：绝不盲交稿，每次改动后把变更页（首次生成则全量）渲染为 PNG 并用 `read_file` 看图检查**字号、圆角顶角无直角遮挡、透明插画视觉居中、并列标签维度一致、无 1–2 字孤字与句内拆词、无溢出与悬浮错位箭头**：
-   ```bash
-   pdftoppm -png -r 150 "<task_dir>/<title>.pdf" "<task_dir>/preview/slide"
-   ```
-   若含视频嵌入或内部跳转链接，同步用 Python 检查 `.pptx` 内 MP4 数量、`click_action.target_slide` 目标页码及修改前后字符数。
-5. **交付与预览**：调用 `pptx-preview` 的 `preview_pptx` 打开 `.pptx` 预览面板（附带 `revisionSummary` 与 `revisionChanges`；若文件刚被更名，同步传入 `renamedFrom` 保持修订历史衔接），并在回复中同时附上 `.pptx` 与 `.pdf` 的 `file://` 链接。
+   `verify_deck.py` 一条命令串联：`build.py`（可用 `--skip-build` 跳过）→ `audit_text.py` → LibreOffice 隔离配置导出 PDF（`/tmp/lo_prof_ppt`）→ `pdffonts` 核验 `MicrosoftYaHei` 嵌入 → `pdftoppm -png -r 150` 抽帧 → 多页自动拼出 **`preview/contact_sheet.png`** 缩略图总览板。
+   其中 `audit_text.py` 自动检查：
+   - **元注释泄露、报文体、生造压缩词、过土口语与 AI 味黑话**（`META_BRACKET / DIALOG_LEAK / PLANNER_SELF_EXPLAIN / WIP_SCAFFOLD / AI_SLOP_TONE / TELEGRAPHIC_SLANG / JARGON_TRANSLATIONESE / COINED_COMPRESSION / OVERLY_CASUAL_SLANG`）；
+   - **全稿字号底线**（`[LEAD_TOO_SMALL]` 导语 `< 16pt`、`[MICRO_FONT]` 正文 `< 9pt`、`[BODY_FONT_SMALL]` 长正文 `< 12pt`；`--strict-font` 转为拦截门）；
+   - **预渲染几何、对比度与字符卫生检查**：
+     - `[TEXT_OVERFLOW_EST]`（高度溢出预估：已计入跨平台 `微软雅黑` `1.12x` 行高裕度，阈值收紧至 **`1.04x`**）、`[CJK_ORPHAN_WRAP]`（1–2 字尾行孤字）、`[ROW_CENTER_DRIFT]`（左徽章/标签 vs 右多行说明纵向居中偏差 `> 0.055"`）、`[DECK_TABLE_OVERUSE]`（`≥ 3` 页大表格提醒换图解）；
+     - `[CONTRAST_LOW]`（WCAG 亮度对比度 `< 4.5:1` / 大字 `< 3.0:1`）、`[TEXT_OVERLAP]`（文本框碰撞）、`[RULE_CROSSES_TEXT]`（分割线穿字）、`[DANGLING_ACCENT_BAR]`（悬空竖条）、`[TOP_HEAVY_BOX]`（头重脚轻大卡片）、`[NEAR_AXIS_SLANTED_LINE]`（近轴歪线）；
+     - `[HTML_ENTITY_LEAK]`（阻断门：HTML 实体符残留）、`[BOLD_HALFWIDTH_PLUS]`（粗体半角 `+`）、`[RAW_UNICODE_SUBSCRIPT]`（裸 Unicode 上下标）、`[PUNCT_MIX]`（中英文标点混用）、`[TYPO_SUMMARY]`（中位字号 `p50` 与最小 3 页）。
+   - **单页数字重复与跨页复读**（`[SAME_SLIDE_REPEAT]`、`[DECK_COHESION_WARN]`；可加 `--strict-cohesion` / `--strict-qa` 转为拦截门）。
+   随后按大屏朗读标准逐句复核变更页措辞；凡命中违规或视觉越界，必须自主修复直至全绿通过。
+3. **强制抽帧视觉核验与“硬/软复审准则”**：绝不盲交稿。多页汇报先看 1 张 `preview/contact_sheet.png` 全局定位异常页，再打开变更页/问题页 `preview/slide-XX.png` 核验。复审遵循**防震荡原则**：
+   - **硬红线（必改）**：越界、文字重叠、裁切、低对比度、错字漏字、圆角顶角直角遮挡、透明插画偏心；
+   - **软微调（每页 ≤ 2 处，拿不准不动）**：间距微平衡、1–2 字孤字、悬空竖条；**最多 1 轮视觉精修**，避免反复微调引入新碰撞。
+   - **明暗极性统一**：正文页保持同一明暗基调（白底汇报勿中途夹黑底正文页；深色页仅用于封面/章节转场/封底），多用开放排版＋细横线分隔而非满页套圆角卡。
+   若含视频嵌入或内部跳转链接，同步用 Python 核对 MP4 数量、`click_action.target_slide` 目标页码及修改前后字符数。
+4. **交付与预览**：调用 `pptx-preview` 的 `preview_pptx` 打开 `.pptx` 预览面板（附带 `revisionSummary` 与 `revisionChanges`；若文件刚被更名，同步传入 `renamedFrom` 保持修订历史衔接），并在回复中同时附上 `.pptx` 与 `.pdf` 的 `file://` 链接。
+
+## 8. 与重型技能的轻量化边界
+
+保持本技能专注「和信官方母版 ＋ 极速出稿 ＋ 央国企口径」。若遇以下重型通用需求且本机已安装 `ppt-master`，直接转交其处理（不搬入本技能以免臃肿）：
+- 保留外部复杂 `.pptx` 原壳做字节级无损改稿（`edit-native-pptx`）
+- 截图 / PDF 页面帧还原可编辑 PPT（`image-to-pptx`）
+- 瀑布/桑基/热力/甘特/帕累托等复杂 ChartEx 或 LaTeX → OMML 原生公式
+- 精细对象级动画编排与 `edge-tts` 自动配音旁白视频

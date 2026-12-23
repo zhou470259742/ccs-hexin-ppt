@@ -1,0 +1,272 @@
+[
+  {
+    "key": "s027_vs_compare",
+    "src": 27,
+    "cat": "compare",
+    "name": "左右 VS 强对比",
+    "best_for": "新旧模式/传统 vs AI 能力对比",
+    "old_title": "传统IT与数字化IT工作对比分析",
+    "lib_idx": 0
+  },
+  {
+    "key": "s030_trefoil",
+    "src": 30,
+    "cat": "cycle",
+    "name": "三叶互锁循环",
+    "best_for": "三大制约因素/三角协同闭环",
+    "old_title": "团队研发效能的制约因素",
+    "lib_idx": 1
+  },
+  {
+    "key": "s031_three_pillar",
+    "src": 31,
+    "cat": "structure",
+    "name": "三栏平台赋能＋底锚条",
+    "best_for": "三大工作台/分层能力＋底线总纲",
+    "old_title": "团队效能方案",
+    "lib_idx": 2
+  },
+  {
+    "key": "s032_orbit_3",
+    "src": 32,
+    "cat": "cycle",
+    "name": "中心圆＋三卫星轨道飞轮",
+    "best_for": "核心命题＋三大特点/痛点",
+    "old_title": "高端制造的特点",
+    "lib_idx": 3
+  },
+  {
+    "key": "s039_hex_hub",
+    "src": 39,
+    "cat": "hub",
+    "name": "中心大六边形＋四卫星辐射",
+    "best_for": "技术优势/一核四翼/四大抓手",
+    "old_title": "项目技术优势",
+    "lib_idx": 4
+  },
+  {
+    "key": "s040_stair_4",
+    "src": 40,
+    "cat": "evolution",
+    "name": "阶梯上升四阶段",
+    "best_for": "1.0→4.0 演进路线/四个发展阶段",
+    "old_title": "智慧医疗发展四阶段",
+    "lib_idx": 5
+  },
+  {
+    "key": "s042_pdca_3d",
+    "src": 42,
+    "cat": "cycle",
+    "name": "3D 透视椭圆 PDCA 闭环",
+    "best_for": "管理闭环/研发飞轮/PDCA 持续改进",
+    "old_title": "绩效管理规程",
+    "lib_idx": 6
+  },
+  {
+    "key": "s046_swot",
+    "src": 46,
+    "cat": "analysis",
+    "name": "十字交叉 SWOT 分析",
+    "best_for": "优势/劣势/机会/威胁态势分析",
+    "old_title": "分析方法",
+    "lib_idx": 7
+  },
+  {
+    "key": "s049_five_forces",
+    "src": 49,
+    "cat": "analysis",
+    "name": "波特五力对称辐射",
+    "best_for": "五维竞争分析/五方生态评估",
+    "old_title": "行业五力综合分析",
+    "lib_idx": 8
+  },
+  {
+    "key": "s050_shield_5",
+    "src": 50,
+    "cat": "hub",
+    "name": "五角盾牌保障体系",
+    "best_for": "质量/安全/交付五大保障体系",
+    "old_title": "项目保障",
+    "lib_idx": 9
+  },
+  {
+    "key": "s052_lifecycle_6",
+    "src": 52,
+    "cat": "cycle",
+    "name": "六瓣环绕生命周期",
+    "best_for": "数据安全/研发全生命周期治理",
+    "old_title": "数据全生命周期安全保障",
+    "lib_idx": 10
+  },
+  {
+    "key": "s054_wave_5",
+    "src": 54,
+    "cat": "evolution",
+    "name": "波浪高低五步法",
+    "best_for": "方法论/五步实施流程/攻坚路径",
+    "old_title": "C2M工作五步法",
+    "lib_idx": 11
+  },
+  {
+    "key": "s056_hex_6dim",
+    "src": 56,
+    "cat": "hub",
+    "name": "六维视角左右对称放射",
+    "best_for": "六维能力/多维视角生态评估",
+    "old_title": "C2M六维数据视角",
+    "lib_idx": 12
+  },
+  {
+    "key": "s064_ladder_4",
+    "src": 64,
+    "cat": "evolution",
+    "name": "四级进阶阶梯曲线",
+    "best_for": "人才培养/职级梯队/能力 L1→L4 进阶",
+    "old_title": "产品经理的阶梯",
+    "lib_idx": 13
+  },
+  {
+    "key": "s068_arc_4step",
+    "src": 68,
+    "cat": "evolution",
+    "name": "斜升弧线四步法",
+    "best_for": "数智化转型四步法/递进战略路径",
+    "old_title": "数字化转型四步法",
+    "lib_idx": 14
+  },
+  {
+    "key": "s070_trend_plan",
+    "src": 70,
+    "cat": "evolution",
+    "name": "折线起伏工作计划轴",
+    "best_for": "年度/半年度关键里程碑计划",
+    "old_title": "下半年工作计划",
+    "lib_idx": 15
+  },
+  {
+    "key": "s073_bars_5",
+    "src": 73,
+    "cat": "evolution",
+    "name": "逐级增高柱状历程",
+    "best_for": "平台演进/发展历程/五阶段跃升",
+    "old_title": "核心业务系统发展历程",
+    "lib_idx": 16
+  },
+  {
+    "key": "s076_gantt_lite",
+    "src": 76,
+    "cat": "schedule",
+    "name": "轻量甘特进度推进表",
+    "best_for": "项目时间节点/年度实施排期",
+    "old_title": "项目时间节点推进表",
+    "lib_idx": 17
+  },
+  {
+    "key": "s085_mode_3col",
+    "src": 85,
+    "cat": "compare",
+    "name": "中列高亮三模式对比",
+    "best_for": "过去/当前推荐/未来三态对比",
+    "old_title": "模式对比",
+    "lib_idx": 18
+  },
+  {
+    "key": "s097_funnel_4",
+    "src": 97,
+    "cat": "analysis",
+    "name": "透视转化漏斗",
+    "best_for": "商机转化/用户漏斗/层层筛选",
+    "old_title": "转化漏斗分析",
+    "lib_idx": 19
+  },
+  {
+    "key": "bt_dual_challenge",
+    "src": 8,
+    "source_file": "两段内容页.pptx",
+    "cat": "compare",
+    "name": "双大号编号挑战对照",
+    "best_for": "面临的两大挑战/核心矛盾并列",
+    "old_title": "天然气管网掺氢的发展，面临“设备”与“标准”两大挑战",
+    "lib_idx": 20
+  },
+  {
+    "key": "bt_problem_solution",
+    "src": 11,
+    "source_file": "两段内容页.pptx",
+    "cat": "compare",
+    "name": "左五痛点→右五解法映射",
+    "best_for": "痛点剖析与对应举措一一映射",
+    "old_title": "“沙戈荒”地区的不利因素对新能源设备的运行提出更高要求",
+    "lib_idx": 21
+  },
+  {
+    "key": "bt_four_bar_arrow",
+    "src": 5,
+    "source_file": "四段内容页.pptx",
+    "cat": "structure",
+    "name": "顶四列无框＋底箭条",
+    "best_for": "四大价值点＋底部总收束条",
+    "old_title": "",
+    "lib_idx": 22
+  },
+  {
+    "key": "bt_red_hub_4",
+    "src": 7,
+    "source_file": "四段内容页.pptx",
+    "cat": "hub",
+    "name": "中心大圆＋四角放射",
+    "best_for": "一核四维成效/天然贴合和信红",
+    "old_title": "",
+    "lib_idx": 23
+  },
+  {
+    "key": "bt_hub_3x2",
+    "src": 2,
+    "source_file": "多段内容页.pptx",
+    "cat": "hub",
+    "name": "中心核＋3×2 环绕架构",
+    "best_for": "中心平台支撑六项重点工作（纯矢量）",
+    "old_title": "库房建设工作",
+    "lib_idx": 24
+  },
+  {
+    "key": "bt_grid6_arc",
+    "src": 8,
+    "source_file": "多段内容页.pptx",
+    "cat": "structure",
+    "name": "2×3 极简图标＋底弧总结",
+    "best_for": "六大方向全景成果收口",
+    "old_title": "“十三五”期间，城镇燃气行业多个方面取得了长足进步",
+    "lib_idx": 25
+  },
+  {
+    "key": "bt_curve_timeline",
+    "src": 4,
+    "source_file": "时间轴&流程图.pptx",
+    "cat": "evolution",
+    "name": "上升曲线走势时间轴",
+    "best_for": "左趋势曲线＋右阶段里程碑数据",
+    "old_title": "改革开放以来，我国经济发展一直处于快速发展状态",
+    "lib_idx": 26
+  },
+  {
+    "key": "bt_dual_orbit",
+    "src": 1,
+    "source_file": "逻辑关系图.pptx",
+    "cat": "compare",
+    "name": "双圆交叠双生态图",
+    "best_for": "对内 vs 对外/传统 vs AI 双轮对比",
+    "old_title": "公域流量VS私域流量",
+    "lib_idx": 27
+  },
+  {
+    "key": "bt_center_quad",
+    "src": 2,
+    "source_file": "逻辑关系图.pptx",
+    "cat": "hub",
+    "name": "中心平台核＋四角胶囊",
+    "best_for": "核心平台赋能四大场景矩阵（纯矢量）",
+    "old_title": "构建智慧电厂数字化平台，实现电厂数字化综合管理",
+    "lib_idx": 28
+  }
+]
