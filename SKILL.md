@@ -12,6 +12,8 @@ description: >-
 
 本技能遵循 **“只锁品牌画框与画笔，彻底放开画布创意”** 原则：统一官方母版、企业 VI 色板、跨平台渲染避坑、独立任务目录管理与视觉验收闭环；正文内容区完全依据每页业务逻辑自由构图，不强制套用固定页型骨架。
 
+> **跨宿主可移植路径约定**：下文中 `<SKILL_DIR>` 指本 `SKILL.md` 所在的绝对目录（如 Antigravity 的 `~/.gemini/config/skills/ccs-hexin-ppt`、Hermes 的 `~/.hermes/skills/productivity/ccs-hexin-ppt`、Claude Code / Codex 的 `~/.claude/skills/ccs-hexin-ppt` 或 `~/.codex/skills/ccs-hexin-ppt` 等）。执行时请动态解析本文件所在目录替换 `<SKILL_DIR>`，**禁止写死宿主专用绝对路径**。
+
 ## 1. 独立任务目录规范（强制）
 
 - **新建 PPT 任务**：必须在**当前工作空间根目录**下创建一个新的专属文件夹（推荐命名：`<YYYYMMDD>_<简短主题名>`，如 `20261201_年度技术规划汇报`）。
@@ -27,7 +29,7 @@ description: >-
   ```
 - **迭代已有 PPT**：若是在修改已存在的某套 PPT，直接在其原有任务目录内修改，不要重复新建目录。
   - **全量备份先行**：修改外部已有 PPTX（尤其是深色主题或客户来稿）单页前，先保留一份原稿备份（如 `backup_orig.pptx`、`backup_deck_v_<page>.pptx`），避免误改其余页面。
-  - **防覆盖手工修订**：若用户曾在 PowerPoint/WPS 手工改动过 `.pptx`（如增删副标题、删页码、调换页序），改稿前必须先核对 `.pptx` 的修改时间、文件大小与脚本的文字/页序/版式差异并同步回脚本，严禁盲跑 `build.py` 覆盖手工修改；**仅修改文件名时只执行 `mv` 重命名并基于当前 `.pptx` 重导 PDF，绝不重跑 `build.py`**，同时在 `preview_pptx` 中传入 `renamedFrom` 以延续修订历史。
+  - **防覆盖手工修订**：若用户曾在 PowerPoint/WPS 手工改动过 `.pptx`（如增删副标题、删页码、调换页序），改稿前必须先核对 `.pptx` 的修改时间、文件大小与脚本的文字/页序/版式差异并同步回脚本，严禁盲跑 `build.py` 覆盖手工修改；**仅修改文件名时只执行 `mv` 重命名并基于当前 `.pptx` 重导 PDF，绝不重跑 `build.py`**（若当前宿主已安装 `pptx-preview` MCP 工具，同步在 `preview_pptx` 中传入 `renamedFrom` 以延续修订历史）。
   - **参考稿硬隔离**：用户提供的往期 PPTX 若**仅作风格/排版参考**，只抽配色、字体与结构拼图存入 `analysis/ref_deck/`，**严禁将旧稿业务数字、日期或客户名混入新稿正文口径**。
 
 ## 2. 全稿一盘棋与“一页一核心”铁律（防跨页/单页重复）
@@ -49,10 +51,10 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
 ## 3. 品牌底座与原子工具库
 
 - **官方母版**：[ccs_hexin_template.pptx](./resources/ccs_hexin_template.pptx)（16:9，含官方红条封面、`目录页2`、`正文`页眉页脚、红城剪影尾页）。
-- **原子辅助库**：[ppt_kit.py](./scripts/ppt_kit.py)，在 `<task_dir>/build.py` 中直接引入：
+- **原子辅助库**：[ppt_kit.py](./scripts/ppt_kit.py)，在 `<task_dir>/build.py` 中直接引入（将 `<SKILL_DIR>` 替换为本技能实际安装目录）：
   ```python
   import sys
-  sys.path.insert(0, "/Users/zw/.gemini/config/skills/ccs-hexin-ppt/scripts")
+  sys.path.insert(0, "<SKILL_DIR>/scripts")
   from ppt_kit import *
   ```
 - **固定外壳（5 个函数）**：`init_presentation()`、`setup_cover(...)`、`add_toc_slide(...)`、`add_body_slide(..., title_fs=20)`、`finalize_deck(...)`（自动清理模板示例页、生成红城剪影尾页、支持 `post_end_count` 将讨论/附页置于尾页之后、并自动填充页码 `01 / NN`）。
@@ -150,7 +152,7 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
    - **第二关 · 单页微观逻辑（目的、关系、图解匹配）**：每页是否只有 **1 个清晰目的**（剔除跨主题拼盘与硬凑内容）；内部信息属于何种关系（总分/并列/递进/因果/对比/时序）；**左右/上下分区是否属于同一逻辑主体或有明确映射标注**；图表/曲线是否忠实于数据语义（增量不作曲线节点、无基线不滥标 `▲/▼`）；标题与导语是否亮清判断而非报菜名。
    - **第三关 · 视觉规范与双闭环卫生验收（最后把关）**：核对同级卡片统一风格、标题图标统一、并列分栏边框清晰、单页去重与留白均衡，并自主必跑 `verify_deck.py` 阻断门：
    ```bash
-   python3 "/Users/zw/.gemini/config/skills/ccs-hexin-ppt/scripts/verify_deck.py" "<task_dir>" --strict-font
+   python3 "<SKILL_DIR>/scripts/verify_deck.py" "<task_dir>" --strict-font
    ```
    `verify_deck.py` 一条命令串联：`build.py`（可用 `--skip-build` 跳过）→ `audit_text.py` → LibreOffice 隔离配置导出 PDF（`/tmp/lo_prof_ppt`）→ `pdffonts` 核验 `MicrosoftYaHei` 嵌入 → `pdftoppm -png -r 150` 抽帧 → 多页自动拼出 **`preview/contact_sheet.png`** 缩略图总览板。
    其中 `audit_text.py` 自动检查：
@@ -169,7 +171,7 @@ PPT 是一个整体，不是每页各自求全的散装说明文。严禁为了�
    若含视频嵌入或内部跳转链接，同步用 Python 核对 MP4 数量、`click_action.target_slide` 目标页码及修改前后字符数。
 4. **口播备注终稿扎根、交付与预览**：
    - **口播备注纪律（对着最终上屏成稿写，而非旧大纲）**：写纯口语化自然段（不含 bullet、颜色/位置元词或“本页卡片展示……”），**不逐字念屏**；图表只讲结论、拐点、对比口径与不确定性（不逐格念表）；开头自然带出上一页过渡句，并反向核对排名、完成状态与双口径边界防止讲反。
-   - **交付与预览**：调用 `pptx-preview` 的 `preview_pptx` 打开 `.pptx` 预览面板（附带 `revisionSummary` 与 `revisionChanges`；若文件刚被更名，同步传入 `renamedFrom` 保持修订历史衔接），并在回复中同时附上 `.pptx` 与 `.pdf` 的 `file://` 链接。
+   - **交付与预览**：在回复中附上 `.pptx`、同名 `.pdf` 与 `preview/contact_sheet.png` 的文件链接；**若当前宿主环境已安装 `pptx-preview` MCP 工具**（可选），再调用 `preview_pptx` 打开 `.pptx` 预览面板（附带 `revisionSummary` 与 `revisionChanges`；若文件刚被更名，同步传入 `renamedFrom` 保持修订历史衔接）；**若未安装该 MCP 工具**（如 Hermes、Claude Code、Codex、Cursor 等），直接改用宿主自带预览窗、PDF 与 `preview/contact_sheet.png` 完成视觉验收，无需报错。
 
 ## 8. 与重型技能的轻量化边界
 
