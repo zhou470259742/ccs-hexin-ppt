@@ -926,6 +926,140 @@ def check_geometry_and_contrast(prs):
     return contrast_warns, overlaps, rule_hits, dangling_bars, top_heavy, slanted_lines
 
 
+def check_visual_richness(prs):
+    """
+    Anti-laziness / anti-Word-dump checks (ensures even lightweight models actually use
+    ccs-hexin-ppt's charts, encapsulated cards, icons, and vector diagrams):
+      - [DECK_ZERO_VISUAL_ASSETS]: >= 6 body slides with zero charts, zero icons/pics, zero cards,
+        or >= 10 body slides with zero charts AND zero icons/pics (HARD FAIL).
+      - [WORD_DUMP_STREAK]: consecutive >= 3 plain-text/table-only body slides (HARD FAIL at >= 4).
+      - [TABLE_MISSING_UNIT]: numeric table (>= 3 values >= 10) missing unit (万元/元/%/人...) on slide.
+      - [CORE_JUDGMENT_OVERUSE]: same boilerplate kicker '核心判断' repeated >= 4 slides.
+    """
+    body_indices = []
+    plain_flags = []   # (s_idx, is_plain)
+    total_charts = 0
+    total_pics_icons = 0
+    total_cards = 0
+    total_diagrams = 0
+    table_missing_unit = []
+    core_judgment_slides = []
+    unit_re = re.compile(r"(万元|亿元|千元|美元|人民币|单位\s*[：:]|%|％|人日|人次|万千瓦|GB|TB|MB|kWh|MW|（元）|\(元\)|（人）|\(人\)|（万）|\(万\)|（项）|\(项\)|（个）|\(个\))")
+
+    for s_idx, slide in enumerate(prs.slides, 1):
+        # Skip cover, closing, and pure TOC/divider slides
+        all_txts = [
+            sh.text_frame.text.strip()
+            for sh in slide.shapes
+            if sh.has_text_frame and sh.text_frame.text.strip()
+        ]
+        joined = " ".join(all_txts)
+        is_toc = ("第一部分" in joined and "第二部分" in joined) or (
+            any(t == "目录" for t in all_txts) and len(all_txts) <= 12
+        )
+        is_cover_or_end = (s_idx == 1) or (s_idx == len(prs.slides) and len(joined) <= 80)
+        if is_toc or is_cover_or_end:
+            continue
+
+        body_indices.append(s_idx)
+        has_chart = False
+        has_pic = False
+        has_card = False
+        has_diagram = False
+
+        if re.search(r"(?:核心判断|一句话总结|本页结论)", joined):
+            core_judgment_slides.append(s_idx)
+
+        for sh in slide.shapes:
+            if sh.left is None or sh.top is None or sh.width is None or sh.height is None:
+                continue
+            w, h = sh.width.inches, sh.height.inches
+            y0 = sh.top.inches
+            if y0 >= 7.05 or (y0 < 0.72 and w < 2.2):
+                continue
+
+            if sh.has_chart:
+                has_chart = True
+                total_charts += 1
+            elif sh.shape_type in (13, 16):  # PICTURE / MEDIA (includes rendered Tabler PNG icons)
+                has_pic = True
+                total_pics_icons += 1
+            elif sh.has_table:
+                tbl = sh.table
+                num_hits = 0
+                hdr_txt = " ".join(c.text.strip() for c in tbl.rows[0].cells) if tbl.rows else ""
+                for ri, row in enumerate(tbl.rows):
+                    if ri == 0:
+                        continue
+                    for c in row.cells:
+                        ct = c.text.strip().replace(",", "")
+                        m = re.match(r"^-?\d+(?:\.\d+)?$", ct)
+                        if m and abs(float(m.group(0))) >= 10.0:
+                            num_hits += 1
+                if num_hits >= 3 and not unit_re.search(hdr_txt) and not unit_re.search(joined):
+                    table_missing_unit.append(s_idx)
+            else:
+                # Non-trivial filled card container or diagram AutoShape
+                rgb = _shape_solid_rgb(sh)
+                if rgb is not None and w >= 1.6 and h >= 0.85 and not (w >= 12.5 and h >= 6.5):
+                    # Ignore faint full-row table zebra stripes / white backdrop
+                    if not _is_light_neutral(rgb) or (sh.line and sh.line.fill and sh.line.fill.type is not None):
+                        has_card = True
+                        total_cards += 1
+                # Distinct geometric shapes (ovals, chevrons, pentagons, hexagons, etc.; st=1 is AutoShape)
+                if sh.shape_type == 1 and getattr(sh, "auto_shape_type", None) is not None:
+                    ast_name = str(sh.auto_shape_type)
+                    if "RECTANGLE" not in ast_name and min(w, h) >= 0.18:
+                        has_diagram = True
+                        total_diagrams += 1
+
+        is_plain = not (has_chart or has_pic or has_card or has_diagram)
+        plain_flags.append((s_idx, is_plain))
+
+    # Find consecutive plain-text/table-only streaks
+    streaks = []
+    cur = []
+    for s_idx, is_plain in plain_flags:
+        if is_plain:
+            cur.append(s_idx)
+        else:
+            if len(cur) >= 3:
+                streaks.append(cur)
+            cur = []
+    if len(cur) >= 3:
+        streaks.append(cur)
+
+    hard_errors = []
+    warns = []
+    n_body = len(body_indices)
+    if n_body >= 6 and (total_charts + total_pics_icons + total_cards + total_diagrams) == 0:
+        hard_errors.append(
+            f"[DECK_ZERO_VISUAL_ASSETS] {n_body} content slides contain 0 charts, 0 icons/images, 0 cards, and 0 diagrams (pure Word-dump deck)."
+        )
+    elif n_body >= 10 and total_charts == 0 and total_pics_icons == 0:
+        hard_errors.append(
+            f"[DECK_ZERO_VISUAL_ASSETS] {n_body} content slides contain 0 native charts and 0 icons/images. Add charts, Tabler icons, or real visuals."
+        )
+
+    for st in streaks:
+        rng = f"P{st[0]:02d}–P{st[-1]:02d} ({len(st)} slides)"
+        msg = f"[WORD_DUMP_STREAK] {rng}: consecutive plain-text/table-only slides without charts, cards, icons, or diagrams."
+        if len(st) >= 4:
+            hard_errors.append(msg)
+        else:
+            warns.append(msg)
+
+    for s_idx in sorted(set(table_missing_unit)):
+        warns.append(f"[TABLE_MISSING_UNIT] Slide {s_idx:02d}: numeric table missing unit label (e.g. 万元 / % / 人) in header or page.")
+
+    if len(core_judgment_slides) >= 4:
+        sl = ", ".join(f"P{x:02d}" for x in core_judgment_slides)
+        warns.append(f"[CORE_JUDGMENT_OVERUSE] Boilerplate kicker '核心判断/本页结论' repeated on {len(core_judgment_slides)} slides ({sl}); vary takeaways or remove restatements.")
+
+    stats = (n_body, total_charts, total_pics_icons, total_cards, total_diagrams)
+    return hard_errors, warns, stats
+
+
 def audit_pptx(pptx_path, dump_all=False, max_chars_warn=750, overview_budget=520):
     prs = Presentation(pptx_path)
     violations = []
@@ -1043,11 +1177,20 @@ def audit_pptx(pptx_path, dump_all=False, max_chars_warn=750, overview_budget=52
         for s_idx, deg, x0, y0, w, h in slanted_lines[:6]:
             print(f"  - [NEAR_AXIS_SLANTED_LINE] Slide {s_idx:02d}: {deg:.1f}° at ({x0:.2f},{y0:.2f}) size ({w:.2f}x{h:.2f})")
 
+    visual_hard, visual_warns, visual_stats = check_visual_richness(prs)
+    nb, n_ch, n_pi, n_cd, n_dg = visual_stats
+    print(f"\n[VISUAL_RICHNESS] {nb} body slides | charts={n_ch}, pics/icons={n_pi}, cards={n_cd}, diagrams={n_dg}")
+    for msg in visual_hard:
+        print(f"  - [FAIL] {msg}")
+    for msg in visual_warns:
+        print(f"  - [WARN] {msg}")
+
     hard_font_errors = len(lead_issues) + len(micro_issues)
     hard_markup_errors = len(html_leaks)
+    hard_visual_errors = len(visual_hard)
     soft_font_errors = len(body_small_issues)
 
-    if violations or hard_font_errors > 0 or hard_markup_errors > 0:
+    if violations or hard_font_errors > 0 or hard_markup_errors > 0 or hard_visual_errors > 0:
         if violations:
             print(f"\n[FAIL] Found {len(violations)} formal-deck text violation(s):")
             for s_idx, cat, cat_desc, matched, line in violations:
@@ -1057,7 +1200,9 @@ def audit_pptx(pptx_path, dump_all=False, max_chars_warn=750, overview_budget=52
             print(f"\n[FAIL] Found {hard_font_errors} hard typography violation(s) ([LEAD_TOO_SMALL] / [MICRO_FONT]).")
         if hard_markup_errors > 0:
             print(f"\n[FAIL] Found {hard_markup_errors} raw HTML entity leak(s) ([HTML_ENTITY_LEAK]).")
-        return len(violations) + hard_font_errors + hard_markup_errors, cohesion_count, soft_font_errors, qa_count
+        if hard_visual_errors > 0:
+            print(f"\n[FAIL] Found {hard_visual_errors} visual-richness failure(s) (anti-Word-dump gate).")
+        return len(violations) + hard_font_errors + hard_markup_errors + hard_visual_errors, cohesion_count, soft_font_errors, qa_count
 
     print("\n[PASS] Zero meta-leakage, dialog residue, planner self-explanation, WIP, HTML leaks, or hard typography violations found.")
     return 0, cohesion_count, soft_font_errors, qa_count
