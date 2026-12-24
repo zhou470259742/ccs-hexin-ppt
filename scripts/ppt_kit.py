@@ -485,7 +485,7 @@ def _default_tint_for(accent_color):
 def add_container(slide, left, top, width, height, variant="top_bar", title="",
                   accent_color=C_RED, secondary_color=None, fill_color=None,
                   line_color=None, line_pt=1.0, header_h=0.38, title_size=12.0,
-                  title_color=None, seal=None, corner_radius=0.05,
+                  title_color=None, seal=None, icon_path=None, corner_radius=0.05,
                   spine_w=0.40, tab_pad_x=0.22, bracket_len=0.28,
                   bracket_thick=0.038, backplate_offset=0.07,
                   pad_x=0.16, pad_y=0.12):
@@ -541,7 +541,13 @@ def add_container(slide, left, top, width, height, variant="top_bar", title="",
                       line_pt=line_pt, rounded=False)
         add_rect(slide, left, top, width, header_h, fill_color=accent_color, rounded=False)
         tx = left + pad_x
-        if seal:
+        if icon_path and os.path.exists(icon_path):
+            icon_sz = max(0.20, header_h - 0.17)
+            ix = left + 0.14
+            iy = top + (header_h - icon_sz) / 2.0
+            slide.shapes.add_picture(icon_path, Inches(ix), Inches(iy), width=Inches(icon_sz))
+            tx = ix + icon_sz + 0.10
+        elif seal:
             sq = max(0.22, header_h - 0.12)
             sx = left + 0.09
             sy = top + (header_h - sq) / 2.0
@@ -553,7 +559,7 @@ def add_container(slide, left, top, width, height, variant="top_bar", title="",
         if title:
             add_textbox(slide, tx, top + 0.02, max(0.1, left + width - pad_x - tx), header_h - 0.04,
                         title, font_size=title_size, bold=True,
-                        color=title_color or C_WHITE, valign=MSO_ANCHOR.MIDDLE)
+                        color=title_color or C_WHITE, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
         by = top + header_h + pad_y
         return {"shape": sh, "body": (left + pad_x, by, max(0.1, width - 2 * pad_x), max(0.1, top + height - pad_y - by))}
 
@@ -1700,7 +1706,7 @@ def render_icons_png(specs, out_dir, size=256, stroke_width=2.0):
         for safe_name, _, spec in staged:
             raw_png = os.path.join(tmp_dir, f"{safe_name}.png")
             out_png = os.path.join(out_dir, f"{safe_name}.png")
-            fg = _hex_to_rgb(_rgb_to_hex(spec.get("color", C_NAVY)))
+            fg = _hex_to_rgb(_rgb_to_hex(spec.get("color") or spec.get("fg") or C_NAVY))
             bg_c = spec.get("bg_circle")
             bg_rgb = _hex_to_rgb(_rgb_to_hex(bg_c)) if bg_c is not None else None
             _render_svg_alpha_to_rgba(
